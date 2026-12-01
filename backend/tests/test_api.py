@@ -1,0 +1,97 @@
+"""HTTP-level behaviour that does not need a database."""
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from pydantic import ValidationError
+
+from app.api.deps import CurrentUser, get_current_user
+from app.schemas.auction import AuctionCreate, AuctionPublic
+from app.services import auctions as auction_service
+from tests.conftest import make_settings
+
+
+def test_health_liveness(client):
+    response = client.get("/api/v1/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+    assert "X-Request-ID" in response.headers
+
+
+def test_me_without_token_is_401_with_error_envelope(client):
+    response = client.get("/api/v1/me")
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthenticated"
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+def test_me_with_garbage_token_is_401(client):
+    response = client.get("/api/v1/me", headers={"Authorization": "Bearer not.a.jwt"})
+    assert response.status_code == 401
+
+
+def test_auctions_require_authentication(client):
+    assert client.get("/api/v1/auctions").status_code == 401
+
+
+def test_admin_routes_reject_bidders(client):
+    bidder = CurrentUser(
+        id=uuid.uuid4(), email="b@example.com", full_name="Bidder",
+        role="bidder", created_at=datetime.now(UTC),
+    )
+    client.app.dependency_overrides[get_current_user] = lambda: bidder
+    try:
+        response = client.get("/api/v1/admin/auctions")
+    finally:
+        client.app.dependency_overrides.clear()
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "forbidden"
+
+
+async def test_marketplace_never_lists_drafts():
+    # Returns before touching the database, so no session is needed.
+    page = await auction_service.list_marketplace(None, "draft", 10, 0)  # type: ignore[arg-type]
+    assert page.items == [] and page.total == 0
+
+
+def test_public_auction_schema_has_no_reserve_price():
+    assert "reserve_price" not in AuctionPublic.model_fields
+
+
+def _create_payload(**overrides):
+    now = datetime.now(UTC)
+    data = {
+        "title": "Test lot",
+        "starting_price": 1000,
+        "start_time": now + timedelta(hours=1),
+        "end_time": now + timedelta(days=1),
+    }
+    data.update(overrides)
+    return data
+
+
+def test_auction_create_valid():
+    assert AuctionCreate(**_create_payload()).status == "draft"
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"end_time": datetime.now(UTC) - timedelta(days=2),
+         "start_time": datetime.now(UTC) - timedelta(days=3)},           # ends in the past
+        {"end_time": datetime.now(UTC) + timedelta(minutes=30)},          # ends before start
+        {"reserve_price": 500},                                           # reserve < start
+        {"start_time": datetime.now() + timedelta(hours=1)},              # naive datetime
+        {"starting_price": -1},
+        {"status": "live"},                                               # cannot create live
+    ],
+)
+def test_auction_create_rejects_invalid(overrides):
+    with pytest.raises(ValidationError):
+        AuctionCreate(**_create_payload(**overrides))
+
+
+def test_database_url_is_normalised_to_asyncpg():
+    s = make_settings(database_url="postgresql://u:p@host:5432/postgres")
+    assert s.database_url.get_secret_value().startswith("postgresql+asyncpg://")

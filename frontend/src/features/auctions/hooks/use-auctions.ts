@@ -1,0 +1,24 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+
+import { authedApi } from "@/lib/api/browser";
+import type { AuctionPublic, AuctionStatus, Page } from "@/lib/api/types";
+
+export function useAuctions(status?: AuctionStatus) {
+  return useQuery({
+    queryKey: ["auctions", { status: status ?? "all" }],
+    queryFn: () => {
+      const params = new URLSearchParams({ limit: "48" });
+      if (status) params.set("status", status);
+      return authedApi<Page<AuctionPublic>>(`/auctions?${params}`);
+    },
+  });
+}
+
+export function useAuction(id: string) {
+  return useQuery({
+    queryKey: ["auctions", "detail", id],
+    queryFn: () => authedApi<AuctionPublic>(`/auctions/${encodeURIComponent(id)}`),
+  });
+}

@@ -1,0 +1,13 @@
+[project]
+name = "silent-bid-network-backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+  "integration: requires a real Supabase database (set RUN_DB_TESTS=1 and backend/.env)",
+]
