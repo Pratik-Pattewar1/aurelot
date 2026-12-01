@@ -104,3 +104,73 @@ async def test_audit_log_is_append_only():
     finally:
         await tx.rollback()
         await conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Data-driven tests: create real rows inside a transaction, then roll back.
+# ---------------------------------------------------------------------------
+async def _create_auth_user(conn: asyncpg.Connection, metadata: dict) -> str:
+    """Insert a minimal auth.users row; the 002 trigger provisions the profile."""
+    user_id = str(uuid.uuid4())
+    await conn.execute(
+        """
+        insert into auth.users (id, aud, role, email, raw_user_meta_data, created_at, updated_at)
+        values ($1::uuid, 'authenticated', 'authenticated', $2, $3::jsonb, now(), now())
+        """,
+        user_id, f"rls-test-{user_id[:8]}@example.invalid", json.dumps(metadata),
+    )
+    return user_id
+
+
+async def test_signup_trigger_ignores_role_in_user_metadata():
+    conn = await _connect()
+    tx = conn.transaction()
+    await tx.start()
+    try:
+        uid = await _create_auth_user(conn, {"full_name": "Mallory", "role": "admin"})
+        row = await conn.fetchrow("select role::text, full_name from public.profiles where id = $1", uuid.UUID(uid))
+        assert row is not None, "profile was not auto-provisioned"
+        assert row["role"] == "bidder"
+        assert row["full_name"] == "Mallory"
+    finally:
+        await tx.rollback()
+        await conn.close()
+
+
+async def test_users_see_only_their_own_profile():
+    conn = await _connect()
+    tx = conn.transaction()
+    await tx.start()
+    try:
+        alice = await _create_auth_user(conn, {"full_name": "Alice"})
+        await _create_auth_user(conn, {"full_name": "Bob"})
+        await _as_role(conn, "authenticated", alice)
+        rows = await conn.fetch("select id from public.profiles")
+        assert [str(r["id"]) for r in rows] == [alice]
+    finally:
+        await tx.rollback()
+        await conn.close()
+
+
+async def test_bidder_view_hides_drafts_with_real_rows():
+    conn = await _connect()
+    tx = conn.transaction()
+    await tx.start()
+    try:
+        admin = await _create_auth_user(conn, {"full_name": "Admin"})
+        bidder = await _create_auth_user(conn, {"full_name": "Bidder"})
+        await conn.execute("update public.profiles set role = 'admin' where id = $1::uuid", admin)
+        await conn.execute(
+            """
+            insert into public.auctions (created_by, title, starting_price, reserve_price, start_time, end_time, status)
+            values ($1::uuid, 'RLS live lot',  1000, 5000, now() - interval '1 hour', now() + interval '1 day', 'live'),
+                   ($1::uuid, 'RLS draft lot', 1000, null, now() + interval '1 day', now() + interval '2 days', 'draft')
+            """,
+            admin,
+        )
+        await _as_role(conn, "authenticated", bidder)
+        titles = {r["title"] for r in await conn.fetch("select title from public.auctions where title like 'RLS %'")}
+        assert titles == {"RLS live lot"}
+    finally:
+        await tx.rollback()
+        await conn.close()

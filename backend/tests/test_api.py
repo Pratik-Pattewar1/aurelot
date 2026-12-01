@@ -92,6 +92,17 @@ def test_auction_create_rejects_invalid(overrides):
         AuctionCreate(**_create_payload(**overrides))
 
 
+def test_raw_at_sign_in_password_is_encoded():
+    s = make_settings(database_url="postgresql://postgres.ref:p@ss@w0rd@db.example.com:5432/postgres")
+    url = s.database_url.get_secret_value()
+    assert url == "postgresql+asyncpg://postgres.ref:p%40ss%40w0rd@db.example.com:5432/postgres"
+
+
+def test_already_encoded_password_is_unchanged():
+    raw = "postgresql://postgres.ref:p%40ss@db.example.com:5432/postgres"
+    assert make_settings(database_url=raw).database_url.get_secret_value().endswith("p%40ss@db.example.com:5432/postgres")
+
+
 def test_database_url_is_normalised_to_asyncpg():
     s = make_settings(database_url="postgresql://u:p@host:5432/postgres")
     assert s.database_url.get_secret_value().startswith("postgresql+asyncpg://")

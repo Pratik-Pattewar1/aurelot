@@ -1,15 +1,35 @@
 """Typed application settings loaded from environment variables / backend/.env."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
+from urllib.parse import quote, unquote
 
 from pydantic import AnyHttpUrl, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+def _encode_raw_at_in_password(rest: str) -> str:
+    """Percent-encode an unescaped '@' inside the password of `user:pass@host/db`.
+
+    Supabase passwords may contain '@'. Python's URL parser splits on the LAST
+    '@', but asyncpg splits on the FIRST one and would treat part of the
+    password as the hostname. Encoding makes both parsers agree.
+    """
+    netloc, slash, tail = rest.partition("/")
+    userinfo, at, hostport = netloc.rpartition("@")
+    if not at or "@" not in userinfo:
+        return rest
+    user, colon, password = userinfo.partition(":")
+    return f"{user}{colon}{quote(unquote(password), safe='')}@{hostport}{slash}{tail}"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # Absolute path: works regardless of the current working directory.
+        env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -42,7 +62,7 @@ class Settings(BaseSettings):
         url = value.get_secret_value().strip()
         for prefix in ("postgresql+asyncpg://", "postgresql://", "postgres://"):
             if url.startswith(prefix):
-                return SecretStr("postgresql+asyncpg://" + url[len(prefix):])
+                return SecretStr("postgresql+asyncpg://" + _encode_raw_at_in_password(url[len(prefix):]))
         raise ValueError("DATABASE_URL must start with postgresql://")
 
     @field_validator("supabase_jwt_secret", mode="before")
