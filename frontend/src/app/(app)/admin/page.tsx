@@ -1,10 +1,23 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import { AdminAuctions } from "@/features/admin/components/admin-auctions";
+import { AdminForbidden } from "@/features/admin/components/admin-forbidden";
+import { getServerMe } from "@/lib/api/server";
 
 export const metadata: Metadata = { title: "Admin" };
 
-export default function AdminPage() {
+/**
+ * Server-side role gate (presentation tier). The check lives in the PAGE, not a
+ * layout: Next.js renders layouts and pages in parallel, so a layout gate cannot
+ * stop the page's markup from being produced and sent to non-admins.
+ * FastAPI independently enforces role = admin on every /admin endpoint.
+ */
+export default async function AdminPage() {
+  const me = await getServerMe();
+  if (!me) redirect("/login?next=/admin");
+  if (me.role !== "admin") return <AdminForbidden email={me.email} />;
+
   return (
     <div className="grid gap-8">
       <header className="grid gap-2">
