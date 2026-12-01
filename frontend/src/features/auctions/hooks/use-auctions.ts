@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { authedApi } from "@/lib/api/browser";
-import type { AuctionPublic, AuctionStatus, Page } from "@/lib/api/types";
+import type { AuctionPublic, AuctionPublicDetail, AuctionStatus, Page } from "@/lib/api/types";
 
 export function useAuctions(status?: AuctionStatus) {
   return useQuery({
@@ -19,6 +19,6 @@ export function useAuctions(status?: AuctionStatus) {
 export function useAuction(id: string) {
   return useQuery({
     queryKey: ["auctions", "detail", id],
-    queryFn: () => authedApi<AuctionPublic>(`/auctions/${encodeURIComponent(id)}`),
+    queryFn: () => authedApi<AuctionPublicDetail>(`/auctions/${encodeURIComponent(id)}`),
   });
 }

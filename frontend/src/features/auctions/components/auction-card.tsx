@@ -1,4 +1,5 @@
 import { Clock, Lock, Users } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 
 import type { AuctionPublic } from "@/lib/api/types";
@@ -13,15 +14,26 @@ export function AuctionCard({ auction }: { auction: AuctionPublic }) {
       href={`/auctions/${auction.id}`}
       className="group relative flex flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/10 transition-all hover:-translate-y-0.5 hover:shadow-lg hover:ring-brass/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none motion-reduce:hover:translate-y-0"
     >
-      {/* Image placeholder until Storage uploads land in Phase 1 */}
       <div className="relative aspect-[4/3] overflow-hidden bg-gradient-to-br from-primary/90 to-primary">
-        <div
-          aria-hidden
-          className="absolute inset-0 opacity-[0.07] [background-image:repeating-linear-gradient(45deg,currentColor_0_1px,transparent_1px_12px)] text-primary-foreground"
-        />
-        <span className="absolute inset-x-5 bottom-4 font-heading text-3xl leading-none text-primary-foreground/90">
-          {auction.category}
-        </span>
+        {auction.primary_image_url ? (
+          <Image
+            src={auction.primary_image_url}
+            alt=""
+            fill
+            sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw"
+            className="object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
+          />
+        ) : (
+          <>
+            <div
+              aria-hidden
+              className="absolute inset-0 opacity-[0.07] [background-image:repeating-linear-gradient(45deg,currentColor_0_1px,transparent_1px_12px)] text-primary-foreground"
+            />
+            <span className="absolute inset-x-5 bottom-4 font-heading text-3xl leading-none text-primary-foreground/90">
+              {auction.category}
+            </span>
+          </>
+        )}
         <StatusBadge status={auction.status} className="absolute left-4 top-4 bg-background/90 backdrop-blur" />
       </div>
 

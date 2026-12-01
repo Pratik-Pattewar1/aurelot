@@ -13,6 +13,7 @@ Exit code 0 = every check passed.
 """
 
 import asyncio
+import base64
 import json
 import os
 import secrets
@@ -25,7 +26,8 @@ import httpx
 os.chdir(Path(__file__).resolve().parents[1])
 from _db import connect  # noqa: E402
 
-API = os.getenv("E2E_API_URL", "http://localhost:8000/api/v1")
+API = os.getenv("E2E_API_URL", "http://127.0.0.1:8000/api/v1")
+FRONTEND = os.getenv("E2E_FRONTEND_URL", "http://localhost:3000")
 FRONTEND_ENV = Path(__file__).resolve().parents[2] / "frontend" / ".env.local"
 
 results: list[tuple[bool, str]] = []
@@ -145,6 +147,20 @@ async def main() -> int:
             check(r.status_code in (403, 422) and r.status_code != 201,
                   f"POST /admin/auctions as bidder -> {r.status_code} (must not be 201)")
 
+            writes = [
+                ("GET", f"/admin/auctions/{draft_id}", None),
+                ("PATCH", f"/admin/auctions/{live_id}", {"version": 1, "starting_price": 1}),
+                ("POST", f"/admin/auctions/{draft_id}/publish", {"version": 1}),
+                ("POST", f"/admin/auctions/{live_id}/cancel", {"version": 1, "reason": "attack attempt"}),
+                ("DELETE", f"/admin/auctions/{draft_id}?version=1", None),
+            ]
+            for method, path, body in writes:
+                r = await client.request(method, f"{API}{path}", headers=h(bidder), json=body)
+                check(r.status_code == 403, f"{method} {path.split('?')[0].replace(str(draft_id), '<draft>').replace(str(live_id), '<live>')} as bidder -> {r.status_code}")
+            r = await client.post(f"{API}/admin/auctions/{draft_id}/images", headers=h(bidder),
+                                  files={"file": ("x.jpg", bytes([0xFF, 0xD8, 0xFF]), "image/jpeg")})
+            check(r.status_code == 403, f"POST /admin/auctions/<draft>/images as bidder -> {r.status_code}")
+
             print("\nBidder token against Supabase's public REST API (RLS with a real user JWT):")
             rest = {"apikey": key, **h(bidder)}
             for table in ("bids", "bid_events", "audit_logs"):
@@ -170,6 +186,31 @@ async def main() -> int:
             check(all("reserve_price" in a for a in items), "admin sees reserve prices")
             r = await client.post(f"{API}/admin/auctions", headers=h(admin), json={"title": "x"})
             check(r.status_code == 422, f"POST /admin/auctions invalid payload -> {r.status_code} (validated, nothing created)")
+
+            print("\nServer-rendered admin pages (real session cookies):")
+            ref = base.split("//")[1].split(".")[0]
+            for who, email, pw in (("admin", admin_email, admin_pw), ("bidder", bidder_email, bidder_pw)):
+                sess = (await client.post(f"{base}/auth/v1/token?grant_type=password", headers={"apikey": key},
+                                          json={"email": email, "password": pw})).json()
+                value = "base64-" + base64.urlsafe_b64encode(json.dumps(sess).encode()).decode().rstrip("=")
+                cookies = ({f"sb-{ref}-auth-token": value} if len(value) <= 3180 else
+                           {f"sb-{ref}-auth-token.{i}": value[i * 3180:(i + 1) * 3180]
+                            for i in range((len(value) + 3179) // 3180)})
+                for page, marker in (("/admin", "Auction control room"),
+                                     ("/admin/auctions/new", "Create a listing"),
+                                     (f"/admin/auctions/{draft_id}", "Control room")):
+                    label = page.replace(str(draft_id), "<draft>")
+                    try:
+                        r = await client.get(f"{FRONTEND}{page}", cookies=cookies, timeout=180)
+                    except httpx.HTTPError:
+                        check(False, f"SSR {label} as {who}: frontend not reachable at {FRONTEND}")
+                        continue
+                    if who == "admin":
+                        check(r.status_code == 200 and marker in r.text and "Administrators only" not in r.text,
+                              f"SSR {label} as admin -> {r.status_code}, admin UI rendered")
+                    else:
+                        check(r.status_code == 200 and "Administrators only" in r.text and marker not in r.text,
+                              f"SSR {label} as bidder -> forbidden view, no admin markup in response")
 
             print("\nToken tampering:")
             r = await client.get(f"{API}/me")

@@ -12,6 +12,16 @@ export interface UserProfile {
   created_at: string;
 }
 
+export interface AuctionImage {
+  id: string;
+  url: string;
+  alt_text: string;
+  is_primary: boolean;
+  sort_order: number;
+  width: number | null;
+  height: number | null;
+}
+
 export interface AuctionPublic {
   id: string;
   title: string;
@@ -24,7 +34,12 @@ export interface AuctionPublic {
   end_time: string;
   status: AuctionStatus;
   bid_count: number | null;
+  primary_image_url: string | null;
   created_at: string;
+}
+
+export interface AuctionPublicDetail extends AuctionPublic {
+  images: AuctionImage[];
 }
 
 export interface AuctionAdmin extends AuctionPublic {
@@ -32,7 +47,26 @@ export interface AuctionAdmin extends AuctionPublic {
   show_bid_count: boolean;
   created_by: string;
   updated_at: string;
+  version: number;
   bid_count: number;
+}
+
+export interface AuctionAdminDetail extends AuctionAdmin {
+  cancel_reason: string | null;
+  images: AuctionImage[];
+}
+
+/** Editable fields (create + update). Money in minor units, times as ISO strings with offset. */
+export interface AuctionInput {
+  title: string;
+  description: string;
+  category: string;
+  item_condition: string | null;
+  starting_price: number;
+  reserve_price: number | null;
+  start_time: string;
+  end_time: string;
+  show_bid_count: boolean;
 }
 
 export interface Page<T> {

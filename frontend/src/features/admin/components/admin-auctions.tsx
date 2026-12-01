@@ -1,90 +1,128 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { ImageOff, Search } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { useDeferredValue, useState } from "react";
 
 import { EmptyState, ErrorState } from "@/components/query-state";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/features/auctions/components/status-badge";
-import { authedApi } from "@/lib/api/browser";
-import type { AuctionAdmin, Page } from "@/lib/api/types";
+import type { AuctionStatus } from "@/lib/api/types";
 import { formatDateTime, formatMoney } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
-function useAdminAuctions() {
-  return useQuery({
-    queryKey: ["admin", "auctions"],
-    queryFn: () => authedApi<Page<AuctionAdmin>>("/admin/auctions?limit=100"),
-  });
-}
+import { useAdminAuctions } from "../api";
+
+const TABS: { label: string; value?: AuctionStatus }[] = [
+  { label: "All" },
+  { label: "Drafts", value: "draft" },
+  { label: "Scheduled", value: "scheduled" },
+  { label: "Live", value: "live" },
+  { label: "Closing", value: "closing" },
+  { label: "Closed", value: "closed" },
+  { label: "Cancelled", value: "cancelled" },
+];
 
 export function AdminAuctions() {
-  const { data, error, isPending, refetch } = useAdminAuctions();
-
-  if (isPending) {
-    return (
-      <div className="grid gap-2" aria-busy="true">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Skeleton key={i} className="h-12" />
-        ))}
-      </div>
-    );
-  }
-  if (error) return <ErrorState error={error} onRetry={() => refetch()} />;
-  if (data.items.length === 0)
-    return <EmptyState title="No auctions yet" description="Create the first auction to get started." />;
-
-  const counts = data.items.reduce<Record<string, number>>((acc, a) => {
-    acc[a.status] = (acc[a.status] ?? 0) + 1;
-    return acc;
-  }, {});
+  const [status, setStatus] = useState<AuctionStatus | undefined>();
+  const [search, setSearch] = useState("");
+  const q = useDeferredValue(search.trim());
+  const { data, error, isPending, isFetching, refetch } = useAdminAuctions({ status, q: q || undefined });
 
   return (
-    <div className="grid gap-6">
-      <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {[
-          ["Total", data.total],
-          ["Live", counts.live ?? 0],
-          ["Upcoming", counts.scheduled ?? 0],
-          ["Drafts", counts.draft ?? 0],
-        ].map(([label, value]) => (
-          <div key={label} className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
-            <dt className="text-xs uppercase tracking-wider text-muted-foreground">{label}</dt>
-            <dd className="font-heading text-4xl">{value}</dd>
-          </div>
-        ))}
-      </dl>
-
-      <div className="overflow-x-auto rounded-2xl ring-1 ring-foreground/10">
-        <table className="w-full min-w-[760px] text-sm">
-          <caption className="sr-only">All auctions, including drafts</caption>
-          <thead className="bg-muted/60 text-left text-xs uppercase tracking-wider text-muted-foreground">
-            <tr>
-              <th scope="col" className="px-4 py-3 font-medium">Auction</th>
-              <th scope="col" className="px-4 py-3 font-medium">Status</th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">Start price</th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">Reserve</th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">Sealed bids</th>
-              <th scope="col" className="px-4 py-3 font-medium">Closes</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
-            {data.items.map((a) => (
-              <tr key={a.id} className="bg-card hover:bg-muted/30">
-                <td className="px-4 py-3">
-                  <p className="font-medium">{a.title}</p>
-                  <p className="text-xs text-muted-foreground">{a.category}</p>
-                </td>
-                <td className="px-4 py-3"><StatusBadge status={a.status} /></td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatMoney(a.starting_price, a.currency)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">
-                  {a.reserve_price === null ? "—" : formatMoney(a.reserve_price, a.currency)}
-                </td>
-                <td className="px-4 py-3 text-right tabular-nums">{a.bid_count}</td>
-                <td className="px-4 py-3 whitespace-nowrap">{formatDateTime(a.end_time)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <div className="grid gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-1 rounded-2xl bg-muted p-1">
+          {TABS.map((t) => (
+            <button
+              key={t.label}
+              type="button"
+              aria-pressed={status === t.value}
+              onClick={() => setStatus(t.value)}
+              className={cn(
+                "rounded-xl px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                status === t.value && "bg-background font-medium text-foreground shadow-sm",
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="relative w-full sm:w-64">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input
+            type="search"
+            aria-label="Search by title"
+            placeholder="Search titles"
+            value={search}
+            maxLength={100}
+            onChange={(e) => setSearch(e.target.value)}
+            className="h-10 pl-9"
+          />
+        </div>
       </div>
+
+      {isPending ? (
+        <div className="grid gap-2" aria-busy="true">
+          {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16" />)}
+        </div>
+      ) : error ? (
+        <ErrorState error={error} onRetry={() => refetch()} />
+      ) : data.items.length === 0 ? (
+        <EmptyState
+          title={q || status ? "No auctions match these filters" : "No auctions yet"}
+          description={q || status ? "Try another status or search term." : "Create the first auction to get started."}
+        />
+      ) : (
+        <div className={cn("overflow-x-auto rounded-2xl ring-1 ring-foreground/10 transition-opacity", isFetching && "opacity-70")}>
+          <table className="w-full min-w-[820px] text-sm">
+            <caption className="sr-only">Auctions ({data.total})</caption>
+            <thead className="bg-muted/60 text-left text-xs uppercase tracking-wider text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-4 py-3 font-medium">Auction</th>
+                <th scope="col" className="px-4 py-3 font-medium">Status</th>
+                <th scope="col" className="px-4 py-3 text-right font-medium">Start price</th>
+                <th scope="col" className="px-4 py-3 text-right font-medium">Reserve</th>
+                <th scope="col" className="px-4 py-3 text-right font-medium">Sealed bids</th>
+                <th scope="col" className="px-4 py-3 font-medium">Closes</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {data.items.map((a) => (
+                <tr key={a.id} className="relative bg-card transition-colors hover:bg-muted/40 focus-within:bg-muted/40">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <div className="relative size-11 shrink-0 overflow-hidden rounded-lg bg-muted">
+                        {a.primary_image_url ? (
+                          <Image src={a.primary_image_url} alt="" fill sizes="44px" className="object-cover" />
+                        ) : (
+                          <ImageOff className="absolute inset-0 m-auto size-4 text-muted-foreground" aria-hidden />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        {/* Stretched link: the whole row is clickable, one tab stop per row. */}
+                        <Link href={`/admin/auctions/${a.id}`} className="font-medium after:absolute after:inset-0 focus-visible:outline-none">
+                          {a.title}
+                        </Link>
+                        <p className="text-xs text-muted-foreground">{a.category}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3"><StatusBadge status={a.status} /></td>
+                  <td className="px-4 py-3 text-right tabular-nums">{formatMoney(a.starting_price, a.currency)}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">
+                    {a.reserve_price === null ? "—" : formatMoney(a.reserve_price, a.currency)}
+                  </td>
+                  <td className="px-4 py-3 text-right tabular-nums">{a.bid_count}</td>
+                  <td className="whitespace-nowrap px-4 py-3">{formatDateTime(a.end_time)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <p className="text-xs text-muted-foreground">
         Bid <em>counts</em> only. Amounts remain encrypted and are not visible to administrators before closure.
       </p>

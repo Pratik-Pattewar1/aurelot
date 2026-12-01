@@ -10,6 +10,7 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 
 import { useAuction } from "../hooks/use-auctions";
 import { Countdown } from "./countdown";
+import { Gallery } from "./gallery";
 import { StatusBadge } from "./status-badge";
 
 export function AuctionDetail({ id }: { id: string }) {
@@ -64,9 +65,7 @@ export function AuctionDetail({ id }: { id: string }) {
 
       <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
         <div className="grid content-start gap-6">
-          <div className="relative grid aspect-[16/10] place-items-center overflow-hidden rounded-2xl bg-gradient-to-br from-primary/90 to-primary text-primary-foreground">
-            <span className="font-heading text-6xl opacity-80">{auction.category}</span>
-          </div>
+          <Gallery images={auction.images} title={auction.title} category={auction.category} />
           <section className="grid gap-2">
             <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">About this item</h2>
             <p className="whitespace-pre-line leading-relaxed">

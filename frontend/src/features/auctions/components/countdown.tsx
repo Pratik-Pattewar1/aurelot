@@ -1,17 +1,8 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-
 import type { AuctionStatus } from "@/lib/api/types";
 import { formatRemaining } from "@/lib/format";
-
-// One shared 1-second clock for every countdown on the page.
-function subscribe(onTick: () => void) {
-  const id = window.setInterval(onTick, 1000);
-  return () => window.clearInterval(id);
-}
-const getNowSeconds = () => Math.floor(Date.now() / 1000);
-const getServerNow = () => null; // no clock during SSR: avoids hydration mismatch
+import { useNow } from "@/lib/use-now";
 
 /**
  * Display-only countdown. The SERVER clock decides when bidding closes;
@@ -26,10 +17,8 @@ export function Countdown({
   startTime: string;
   endTime: string;
 }) {
-  const nowSeconds = useSyncExternalStore(subscribe, getNowSeconds, getServerNow);
-
-  if (nowSeconds === null) return <span className="tabular-nums text-muted-foreground">—</span>;
-  const now = nowSeconds * 1000;
+  const now = useNow();
+  if (now === null) return <span className="tabular-nums text-muted-foreground">—</span>;
 
   const start = Date.parse(startTime);
   const end = Date.parse(endTime);
