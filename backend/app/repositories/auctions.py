@@ -5,27 +5,37 @@ bid ciphertext or amount columns.
 """
 
 from collections.abc import Sequence
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
 
-_PUBLIC_COLUMNS = """
+_PRIMARY_IMAGE = """
+    (select i.storage_path from public.auction_images i
+     where i.auction_id = a.id
+     order by i.is_primary desc, i.sort_order, i.created_at
+     limit 1) as primary_image_path
+"""
+
+_PUBLIC_COLUMNS = f"""
     a.id, a.title, a.description, a.category, a.item_condition,
     a.starting_price, a.currency, a.start_time, a.end_time,
     a.status::text as status, a.created_at,
     case when a.show_bid_count
          then (select count(*) from public.bids b where b.auction_id = a.id)
-    end as bid_count
+    end as bid_count,
+    {_PRIMARY_IMAGE}
 """
 
-_ADMIN_COLUMNS = """
+_ADMIN_COLUMNS = f"""
     a.id, a.title, a.description, a.category, a.item_condition,
     a.starting_price, a.reserve_price, a.currency, a.start_time, a.end_time,
     a.status::text as status, a.show_bid_count, a.created_by,
-    a.created_at, a.updated_at,
-    (select count(*) from public.bids b where b.auction_id = a.id) as bid_count
+    a.created_at, a.updated_at, a.version, a.cancel_reason,
+    (select count(*) from public.bids b where b.auction_id = a.id) as bid_count,
+    {_PRIMARY_IMAGE}
 """
 
 # Live first, then upcoming, then finished; soonest-ending first within a group.
@@ -36,7 +46,21 @@ _MARKETPLACE_ORDER = """
     a.end_time asc
 """
 
+# Columns an admin edit may write (whitelist: never interpolate user input).
+UPDATABLE_COLUMNS = frozenset(
+    {"title", "description", "category", "item_condition", "starting_price",
+     "reserve_price", "start_time", "end_time", "show_bid_count"}
+)
 
+
+async def db_now(session: AsyncSession):
+    """The database clock: the single source of truth for lifecycle decisions."""
+    return await session.scalar(text("select now()"))
+
+
+# ---------------------------------------------------------------------------
+# Marketplace (bidder-facing)
+# ---------------------------------------------------------------------------
 async def list_by_status(
     session: AsyncSession, statuses: Sequence[str], limit: int, offset: int
 ) -> tuple[list[RowMapping], int]:
@@ -76,43 +100,94 @@ async def get_by_id_with_status(
     return result.mappings().one_or_none()
 
 
+# ---------------------------------------------------------------------------
+# Admin
+# ---------------------------------------------------------------------------
 async def list_all_admin(
-    session: AsyncSession, limit: int, offset: int
+    session: AsyncSession, limit: int, offset: int,
+    status: str | None = None, search: str | None = None,
 ) -> tuple[list[RowMapping], int]:
+    where = ["true"]
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    if status:
+        where.append("a.status::text = :status")
+        params["status"] = status
+    if search:
+        where.append("a.title ilike :search")
+        params["search"] = f"%{search.replace('%', r'\%').replace('_', r'\_')}%"
+    where_sql = " and ".join(where)
     rows = await session.execute(
         text(
             f"""
             select {_ADMIN_COLUMNS}
             from public.auctions a
+            where {where_sql}
             order by a.created_at desc
             limit :limit offset :offset
             """
         ),
-        {"limit": limit, "offset": offset},
+        params,
     )
-    total = await session.scalar(text("select count(*) from public.auctions"))
+    total = await session.scalar(text(f"select count(*) from public.auctions a where {where_sql}"), params)
     return list(rows.mappings().all()), int(total or 0)
 
 
-async def insert_auction(session: AsyncSession, created_by: UUID, data: dict) -> RowMapping:
+async def get_admin(session: AsyncSession, auction_id: UUID, *, for_update: bool = False) -> RowMapping | None:
+    lock = "for update of a" if for_update else ""
     result = await session.execute(
+        text(f"select {_ADMIN_COLUMNS} from public.auctions a where a.id = :id {lock}"),
+        {"id": auction_id},
+    )
+    return result.mappings().one_or_none()
+
+
+async def insert_auction(session: AsyncSession, created_by: UUID, data: dict) -> UUID:
+    return await session.scalar(
         text(
-            f"""
-            with inserted as (
-              insert into public.auctions
-                (created_by, title, description, category, item_condition,
-                 starting_price, reserve_price, currency, start_time, end_time,
-                 status, show_bid_count)
-              values
-                (:created_by, :title, :description, :category, :item_condition,
-                 :starting_price, :reserve_price, :currency, :start_time, :end_time,
-                 cast(:status as public.auction_status), :show_bid_count)
-              returning *
-            )
-            select {_ADMIN_COLUMNS}
-            from inserted a
+            """
+            insert into public.auctions
+              (created_by, title, description, category, item_condition,
+               starting_price, reserve_price, currency, start_time, end_time,
+               status, show_bid_count)
+            values
+              (:created_by, :title, :description, :category, :item_condition,
+               :starting_price, :reserve_price, :currency, :start_time, :end_time,
+               cast(:status as public.auction_status), :show_bid_count)
+            returning id
             """
         ),
         {"created_by": created_by, **data},
     )
-    return result.mappings().one()
+
+
+async def update_fields(session: AsyncSession, auction_id: UUID, changes: dict[str, Any]) -> None:
+    unknown = set(changes) - UPDATABLE_COLUMNS
+    if unknown:
+        raise ValueError(f"Refusing to update non-whitelisted columns: {sorted(unknown)}")
+    assignments = ", ".join(f"{col} = :{col}" for col in sorted(changes))
+    await session.execute(
+        text(f"update public.auctions set {assignments} where id = :id"),
+        {"id": auction_id, **changes},
+    )
+
+
+async def set_status(
+    session: AsyncSession, auction_id: UUID, status: str, *,
+    start_time=None, cancel_reason: str | None = None,
+) -> None:
+    await session.execute(
+        text(
+            """
+            update public.auctions
+            set status = cast(:status as public.auction_status),
+                start_time = coalesce(:start_time, start_time),
+                cancel_reason = coalesce(:cancel_reason, cancel_reason)
+            where id = :id
+            """
+        ),
+        {"id": auction_id, "status": status, "start_time": start_time, "cancel_reason": cancel_reason},
+    )
+
+
+async def delete_auction(session: AsyncSession, auction_id: UUID) -> None:
+    await session.execute(text("delete from public.auctions where id = :id"), {"id": auction_id})

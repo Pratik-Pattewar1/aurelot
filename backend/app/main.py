@@ -9,7 +9,9 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -18,6 +20,8 @@ from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.security import SupabaseTokenVerifier
 from app.db.session import create_engine, create_session_factory
+from app.services import lifecycle
+from app.services.storage import StorageClient
 
 API_PREFIX = "/api/v1"
 
@@ -31,6 +35,7 @@ def create_app(
         level=settings.log_level.upper(),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
+    logging.getLogger("apscheduler").setLevel(logging.WARNING)  # one line per 10s tick is noise
     logger = logging.getLogger("app.request")
 
     @asynccontextmanager
@@ -39,9 +44,25 @@ def create_app(
         app.state.engine = engine
         app.state.session_factory = create_session_factory(engine)
         app.state.token_verifier = token_verifier or SupabaseTokenVerifier(settings)
+        app.state.storage = StorageClient(settings)
+        if not app.state.storage.configured:
+            logging.getLogger("app").warning("SUPABASE_SECRET_KEY not set: image uploads are disabled")
+
+        scheduler: AsyncIOScheduler | None = None
+        if settings.lifecycle_enabled:
+            scheduler = AsyncIOScheduler(timezone="UTC")
+            scheduler.add_job(
+                lifecycle.scheduled_job, "interval", seconds=settings.lifecycle_interval_seconds,
+                args=[app.state.session_factory], id="auction-lifecycle",
+                max_instances=1, coalesce=True, next_run_time=datetime.now(UTC),
+            )
+            scheduler.start()
         try:
             yield
         finally:
+            if scheduler:
+                scheduler.shutdown(wait=False)
+            await app.state.storage.aclose()
             await engine.dispose()
 
     app = FastAPI(

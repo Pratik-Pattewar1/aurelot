@@ -13,10 +13,18 @@ from app.core.errors import AuthenticationError, PermissionDeniedError
 from app.core.security import SupabaseTokenVerifier, TokenClaims
 from app.db.session import get_session
 from app.repositories import profiles as profile_repo
+from app.services.storage import StorageClient
 
 _bearer = HTTPBearer(auto_error=False, description="Supabase access token")
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
+
+
+def get_storage(request: Request) -> StorageClient:
+    return request.app.state.storage
+
+
+StorageDep = Annotated[StorageClient, Depends(get_storage)]
 
 
 @dataclass(frozen=True, slots=True)

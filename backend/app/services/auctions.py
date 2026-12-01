@@ -1,70 +1,43 @@
-"""Auction business logic: visibility rules, creation, auditing."""
+"""Marketplace (bidder-facing) auction reads: visibility rules only."""
 
 from uuid import UUID
 
+from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
-from app.db.session import unit_of_work
-from app.repositories import audit, auctions as auction_repo
-from app.schemas.auction import (
-    PUBLIC_STATUSES,
-    AuctionAdmin,
-    AuctionCreate,
-    AuctionPublic,
-    AuctionStatus,
-)
+from app.repositories import auctions as auction_repo, images as image_repo
+from app.schemas.auction import PUBLIC_STATUSES, AuctionPublic, AuctionPublicDetail, AuctionStatus
 from app.schemas.common import Page
+from app.services.auction_admin import image_models
+from app.services.storage import StorageClient
+
+
+def _public(row: RowMapping, storage: StorageClient) -> AuctionPublic:
+    data = dict(row)
+    path = data.pop("primary_image_path", None)
+    data["primary_image_url"] = storage.public_url(path) if path else None
+    return AuctionPublic.model_validate(data)
 
 
 async def list_marketplace(
-    session: AsyncSession, status: AuctionStatus | None, limit: int, offset: int
+    session: AsyncSession, storage: StorageClient, status: AuctionStatus | None, limit: int, offset: int
 ) -> Page[AuctionPublic]:
     # A bidder can never widen visibility beyond PUBLIC_STATUSES (e.g. to drafts).
-    statuses = PUBLIC_STATUSES if status is None else tuple(
-        s for s in PUBLIC_STATUSES if s == status
-    )
+    statuses = PUBLIC_STATUSES if status is None else tuple(s for s in PUBLIC_STATUSES if s == status)
     if not statuses:
         return Page(items=[], total=0, limit=limit, offset=offset)
 
     rows, total = await auction_repo.list_by_status(session, statuses, limit, offset)
-    return Page(
-        items=[AuctionPublic.model_validate(dict(r)) for r in rows],
-        total=total,
-        limit=limit,
-        offset=offset,
-    )
+    return Page(items=[_public(r, storage) for r in rows], total=total, limit=limit, offset=offset)
 
 
-async def get_marketplace_auction(session: AsyncSession, auction_id: UUID) -> AuctionPublic:
+async def get_marketplace_auction(
+    session: AsyncSession, storage: StorageClient, auction_id: UUID
+) -> AuctionPublicDetail:
     row = await auction_repo.get_by_id_with_status(session, auction_id, PUBLIC_STATUSES)
     if row is None:
         # Same response for "missing" and "draft" to avoid leaking existence.
         raise NotFoundError("Auction not found")
-    return AuctionPublic.model_validate(dict(row))
-
-
-async def list_admin(session: AsyncSession, limit: int, offset: int) -> Page[AuctionAdmin]:
-    rows, total = await auction_repo.list_all_admin(session, limit, offset)
-    return Page(
-        items=[AuctionAdmin.model_validate(dict(r)) for r in rows],
-        total=total,
-        limit=limit,
-        offset=offset,
-    )
-
-
-async def create_auction(
-    session: AsyncSession, admin_id: UUID, payload: AuctionCreate
-) -> AuctionAdmin:
-    async with unit_of_work(session):
-        row = await auction_repo.insert_auction(session, admin_id, payload.model_dump())
-        await audit.record(
-            session,
-            actor_id=admin_id,
-            action="auction.created",
-            entity_type="auction",
-            entity_id=str(row["id"]),
-            metadata={"title": payload.title, "status": payload.status},
-        )
-    return AuctionAdmin.model_validate(dict(row))
+    images = image_models(await image_repo.list_for_auction(session, auction_id), storage)
+    return AuctionPublicDetail(**_public(row, storage).model_dump(), images=images)

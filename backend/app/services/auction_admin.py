@@ -1,0 +1,263 @@
+"""Admin auction management: create, edit, lifecycle actions and images.
+
+Every mutating operation follows the same pattern, inside ONE transaction:
+  1. lock the auction row (SELECT ... FOR UPDATE)
+  2. check optimistic-lock version and domain rules
+  3. write the change (DB triggers re-check lifecycle invariants)
+  4. write an audit_logs row (field NAMES only, never confidential values)
+"""
+
+import uuid
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy.engine import RowMapping
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
+from app.core.errors import BusinessRuleError, NotFoundError, ServiceUnavailableError
+from app.db.session import unit_of_work
+from app.domain import auction_rules as rules
+from app.repositories import audit, auctions as repo, images as image_repo
+from app.schemas.auction import (
+    AuctionAdmin,
+    AuctionAdminDetail,
+    AuctionCreate,
+    AuctionImage,
+    AuctionUpdate,
+    CancelRequest,
+    ImageUpdate,
+)
+from app.schemas.common import Page
+from app.services.image_processing import process_image
+from app.services.storage import StorageClient
+
+MAX_IMAGES_PER_AUCTION = 8
+
+
+def _admin_summary(row: RowMapping, storage: StorageClient) -> AuctionAdmin:
+    data = dict(row)
+    path = data.pop("primary_image_path", None)
+    data["primary_image_url"] = storage.public_url(path) if path else None
+    return AuctionAdmin.model_validate(data)
+
+
+def image_models(rows: list[RowMapping], storage: StorageClient) -> list[AuctionImage]:
+    return [
+        AuctionImage(
+            id=r["id"], url=storage.public_url(r["storage_path"]), alt_text=r["alt_text"],
+            is_primary=r["is_primary"], sort_order=r["sort_order"], width=r["width"], height=r["height"],
+        )
+        for r in rows
+    ]
+
+
+async def _load_locked(session: AsyncSession, auction_id: UUID) -> RowMapping:
+    row = await repo.get_admin(session, auction_id, for_update=True)
+    if row is None:
+        raise NotFoundError("Auction not found")
+    return row
+
+
+async def get_detail(session: AsyncSession, storage: StorageClient, auction_id: UUID) -> AuctionAdminDetail:
+    row = await repo.get_admin(session, auction_id)
+    if row is None:
+        raise NotFoundError("Auction not found")
+    summary = _admin_summary(row, storage)
+    images = image_models(await image_repo.list_for_auction(session, auction_id), storage)
+    return AuctionAdminDetail(**summary.model_dump(), cancel_reason=row["cancel_reason"], images=images)
+
+
+async def list_admin(
+    session: AsyncSession, storage: StorageClient, limit: int, offset: int,
+    status: str | None = None, search: str | None = None,
+) -> Page[AuctionAdmin]:
+    rows, total = await repo.list_all_admin(session, limit, offset, status, search)
+    return Page(items=[_admin_summary(r, storage) for r in rows], total=total, limit=limit, offset=offset)
+
+
+async def create_auction(
+    session: AsyncSession, storage: StorageClient, admin_id: UUID, payload: AuctionCreate
+) -> AuctionAdminDetail:
+    async with unit_of_work(session):
+        now = await repo.db_now(session)
+        problems = rules.price_problems(payload.starting_price, payload.reserve_price)
+        problems += rules.schedule_problems(payload.start_time, payload.end_time, now, start_must_be_future=False)
+        if problems:
+            raise BusinessRuleError("The auction details are not valid", problems=problems)
+        auction_id = await repo.insert_auction(session, admin_id, payload.model_dump())
+        await audit.record(
+            session, actor_id=admin_id, action="auction.created", entity_type="auction",
+            entity_id=str(auction_id), metadata={"title": payload.title},
+        )
+    return await get_detail(session, storage, auction_id)
+
+
+async def update_auction(
+    session: AsyncSession, storage: StorageClient, admin_id: UUID, auction_id: UUID, payload: AuctionUpdate
+) -> AuctionAdminDetail:
+    async with unit_of_work(session):
+        current = await _load_locked(session, auction_id)
+        rules.ensure_version(current["version"], payload.version)
+
+        requested = payload.model_dump(exclude_unset=True, exclude={"version"})
+        changes: dict[str, Any] = {k: v for k, v in requested.items() if v != current[k]}
+        if changes:
+            rules.ensure_editable(current["status"], changes)
+            rules.validate_terms({**current, **changes}, await repo.db_now(session))
+            await repo.update_fields(session, auction_id, changes)
+            await audit.record(
+                session, actor_id=admin_id, action="auction.updated", entity_type="auction",
+                entity_id=str(auction_id), metadata={"fields": sorted(changes)},
+            )
+    return await get_detail(session, storage, auction_id)
+
+
+async def publish(
+    session: AsyncSession, storage: StorageClient, admin_id: UUID, auction_id: UUID, version: int
+) -> AuctionAdminDetail:
+    async with unit_of_work(session):
+        current = await _load_locked(session, auction_id)
+        rules.ensure_version(current["version"], version)
+        rules.ensure_transition(current["status"], "publish")
+        now = await repo.db_now(session)
+        problems = rules.publish_checklist(current, now)
+        if problems:
+            raise BusinessRuleError("This auction is not ready to publish", problems=problems, code="publish_blocked")
+        target = rules.publish_target(current["start_time"], now)
+        # Going live immediately: the auction opens now, not at a past start time.
+        await repo.set_status(session, auction_id, target, start_time=now if target == "live" else None)
+        await audit.record(
+            session, actor_id=admin_id, action="auction.published", entity_type="auction",
+            entity_id=str(auction_id), metadata={"status": target},
+        )
+    return await get_detail(session, storage, auction_id)
+
+
+async def unpublish(
+    session: AsyncSession, storage: StorageClient, admin_id: UUID, auction_id: UUID, version: int
+) -> AuctionAdminDetail:
+    async with unit_of_work(session):
+        current = await _load_locked(session, auction_id)
+        rules.ensure_version(current["version"], version)
+        rules.ensure_transition(current["status"], "unpublish")
+        await repo.set_status(session, auction_id, "draft")
+        await audit.record(
+            session, actor_id=admin_id, action="auction.unpublished", entity_type="auction",
+            entity_id=str(auction_id),
+        )
+    return await get_detail(session, storage, auction_id)
+
+
+async def cancel(
+    session: AsyncSession, storage: StorageClient, admin_id: UUID, auction_id: UUID, payload: CancelRequest
+) -> AuctionAdminDetail:
+    async with unit_of_work(session):
+        current = await _load_locked(session, auction_id)
+        rules.ensure_version(current["version"], payload.version)
+        rules.ensure_transition(current["status"], "cancel")
+        await repo.set_status(session, auction_id, "cancelled", cancel_reason=payload.reason)
+        await audit.record(
+            session, actor_id=admin_id, action="auction.cancelled", entity_type="auction",
+            entity_id=str(auction_id),
+            metadata={"previous_status": current["status"], "reason": payload.reason, "bid_count": current["bid_count"]},
+        )
+    return await get_detail(session, storage, auction_id)
+
+
+async def delete_draft(
+    session: AsyncSession, storage: StorageClient, admin_id: UUID, auction_id: UUID, version: int
+) -> None:
+    async with unit_of_work(session):
+        current = await _load_locked(session, auction_id)
+        rules.ensure_version(current["version"], version)
+        rules.ensure_transition(current["status"], "delete")
+        paths = [r["storage_path"] for r in await image_repo.list_for_auction(session, auction_id)]
+        await repo.delete_auction(session, auction_id)
+        await audit.record(
+            session, actor_id=admin_id, action="auction.deleted", entity_type="auction",
+            entity_id=str(auction_id), metadata={"title": current["title"], "images": len(paths)},
+        )
+    await storage.delete(paths)  # after commit: never orphan DB rows, at worst orphan objects
+
+
+# ---------------------------------------------------------------------------
+# Images
+# ---------------------------------------------------------------------------
+async def add_image(
+    session: AsyncSession, storage: StorageClient, admin_id: UUID, auction_id: UUID,
+    raw: bytes, alt_text: str,
+) -> AuctionAdminDetail:
+    if not storage.configured:
+        raise ServiceUnavailableError("Image storage is not configured on the server", code="storage_not_configured")
+
+    # Cheap pre-checks BEFORE spending CPU on image decoding.
+    async with unit_of_work(session):
+        current = await _load_locked(session, auction_id)
+        rules.ensure_images_editable(current["status"])
+        if await image_repo.count_for_auction(session, auction_id) >= MAX_IMAGES_PER_AUCTION:
+            raise BusinessRuleError(f"An auction can have at most {MAX_IMAGES_PER_AUCTION} images", code="too_many_images")
+
+    processed = await run_in_threadpool(process_image, raw)
+    path = f"{auction_id}/{uuid.uuid4().hex}.webp"
+    await storage.upload(path, processed.data, processed.content_type)
+
+    try:
+        async with unit_of_work(session):
+            current = await _load_locked(session, auction_id)  # re-check: state may have changed meanwhile
+            rules.ensure_images_editable(current["status"])
+            count = await image_repo.count_for_auction(session, auction_id)
+            if count >= MAX_IMAGES_PER_AUCTION:
+                raise BusinessRuleError(f"An auction can have at most {MAX_IMAGES_PER_AUCTION} images", code="too_many_images")
+            image_id = await image_repo.insert(
+                session, auction_id=auction_id, storage_path=path, alt_text=alt_text.strip()[:300],
+                is_primary=count == 0, width=processed.width, height=processed.height,
+                size_bytes=len(processed.data), content_type=processed.content_type,
+            )
+            await audit.record(
+                session, actor_id=admin_id, action="auction.image_added", entity_type="auction",
+                entity_id=str(auction_id), metadata={"image_id": str(image_id), "bytes": len(processed.data)},
+            )
+    except Exception:
+        await storage.delete([path])  # roll back the upload if the DB write failed
+        raise
+    return await get_detail(session, storage, auction_id)
+
+
+async def update_image(
+    session: AsyncSession, storage: StorageClient, admin_id: UUID, auction_id: UUID,
+    image_id: UUID, payload: ImageUpdate,
+) -> AuctionAdminDetail:
+    async with unit_of_work(session):
+        current = await _load_locked(session, auction_id)
+        rules.ensure_images_editable(current["status"])
+        if await image_repo.get(session, auction_id, image_id) is None:
+            raise NotFoundError("Image not found")
+        if payload.is_primary:
+            await image_repo.set_primary(session, auction_id, image_id)
+        if payload.alt_text is not None:
+            await image_repo.set_alt_text(session, image_id, payload.alt_text.strip())
+        await audit.record(
+            session, actor_id=admin_id, action="auction.image_updated", entity_type="auction",
+            entity_id=str(auction_id), metadata={"image_id": str(image_id)},
+        )
+    return await get_detail(session, storage, auction_id)
+
+
+async def delete_image(
+    session: AsyncSession, storage: StorageClient, admin_id: UUID, auction_id: UUID, image_id: UUID
+) -> AuctionAdminDetail:
+    async with unit_of_work(session):
+        current = await _load_locked(session, auction_id)
+        rules.ensure_images_editable(current["status"])
+        image = await image_repo.get(session, auction_id, image_id)
+        if image is None:
+            raise NotFoundError("Image not found")
+        await image_repo.delete(session, image_id)
+        await image_repo.promote_first_if_no_primary(session, auction_id)
+        await audit.record(
+            session, actor_id=admin_id, action="auction.image_deleted", entity_type="auction",
+            entity_id=str(auction_id), metadata={"image_id": str(image_id)},
+        )
+    await storage.delete([image["storage_path"]])
+    return await get_detail(session, storage, auction_id)

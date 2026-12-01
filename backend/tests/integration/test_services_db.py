@@ -17,7 +17,11 @@ from app.core.errors import NotFoundError
 from app.db.session import create_engine
 from app.repositories.profiles import get_profile
 from app.schemas.auction import AuctionCreate
-from app.services import auctions as svc
+from app.core.config import get_settings as _gs
+from app.services import auction_admin as admin_svc, auctions as svc
+from app.services.storage import StorageClient
+
+STORAGE = StorageClient(_gs()) if __import__("os").getenv("RUN_DB_TESTS") == "1" else None
 
 pytestmark = [
     pytest.mark.integration,
@@ -80,7 +84,7 @@ async def test_profile_lookup_returns_role(db):
 async def test_marketplace_shows_only_published_auctions(db):
     admin = await _user(db, "admin")
     ids = await _auctions(db, admin)
-    page = await svc.list_marketplace(db, None, 100, 0)
+    page = await svc.list_marketplace(db, STORAGE, None, 100, 0)
     mine = {a.id for a in page.items}
     assert ids["live"] in mine and ids["scheduled"] in mine
     assert ids["draft"] not in mine and ids["cancelled"] not in mine
@@ -92,7 +96,7 @@ async def test_marketplace_shows_only_published_auctions(db):
 async def test_status_filter(db):
     admin = await _user(db, "admin")
     ids = await _auctions(db, admin)
-    page = await svc.list_marketplace(db, "live", 100, 0)
+    page = await svc.list_marketplace(db, STORAGE, "live", 100, 0)
     assert all(a.status == "live" for a in page.items)
     assert ids["live"] in {a.id for a in page.items}
 
@@ -100,17 +104,17 @@ async def test_status_filter(db):
 async def test_draft_detail_is_not_found_for_marketplace(db):
     admin = await _user(db, "admin")
     ids = await _auctions(db, admin)
-    assert (await svc.get_marketplace_auction(db, ids["live"])).id == ids["live"]
+    assert (await svc.get_marketplace_auction(db, STORAGE, ids["live"])).id == ids["live"]
     with pytest.raises(NotFoundError):
-        await svc.get_marketplace_auction(db, ids["draft"])
+        await svc.get_marketplace_auction(db, STORAGE, ids["draft"])
     with pytest.raises(NotFoundError):
-        await svc.get_marketplace_auction(db, uuid.uuid4())
+        await svc.get_marketplace_auction(db, STORAGE, uuid.uuid4())
 
 
 async def test_admin_list_includes_drafts_and_reserve(db):
     admin = await _user(db, "admin")
     ids = await _auctions(db, admin)
-    page = await svc.list_admin(db, 100, 0)
+    page = await admin_svc.list_admin(db, STORAGE, 100, 0)
     by_id = {a.id: a for a in page.items}
     assert ids["draft"] in by_id
     assert by_id[ids["draft"]].reserve_price == 20000
@@ -119,8 +123,8 @@ async def test_admin_list_includes_drafts_and_reserve(db):
 async def test_create_auction_is_atomic_with_audit_log(db):
     admin = await _user(db, "admin")
     now = datetime.now(UTC)
-    created = await svc.create_auction(
-        db, admin,
+    created = await admin_svc.create_auction(
+        db, STORAGE, admin,
         AuctionCreate(title="SVC created lot", starting_price=5000,
                       start_time=now + timedelta(hours=1), end_time=now + timedelta(days=1)),
     )

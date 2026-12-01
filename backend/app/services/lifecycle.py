@@ -1,0 +1,43 @@
+"""Scheduler-driven lifecycle: scheduled -> live -> closing -> closed (no bids).
+
+Runs every few seconds. Each step is a single idempotent statement, so running
+it twice, concurrently, or after downtime is safe. Auctions WITH bids remain in
+'closing' until the sealed-bid reveal engine (Phase 2) finalizes them.
+"""
+
+import logging
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.db.session import unit_of_work
+from app.repositories import audit, lifecycle as repo
+
+logger = logging.getLogger("app.lifecycle")
+
+
+async def run_tick(session: AsyncSession) -> dict[str, int]:
+    async with unit_of_work(session):
+        went_live = await repo.activate_due(session)
+        closing = await repo.begin_closing_due(session)
+        closed = await repo.finalize_without_bids(session)
+        for action, ids, extra in (
+            ("auction.went_live", went_live, {}),
+            ("auction.closing", closing, {}),
+            ("auction.closed", closed, {"result": "no_bids"}),
+        ):
+            for auction_id in ids:
+                await audit.record(
+                    session, actor_id=None, action=action, entity_type="auction",
+                    entity_id=str(auction_id), metadata={"via": "scheduler", **extra},
+                )
+    return {"went_live": len(went_live), "closing": len(closing), "closed": len(closed)}
+
+
+async def scheduled_job(session_factory: async_sessionmaker[AsyncSession]) -> None:
+    try:
+        async with session_factory() as session:
+            counts = await run_tick(session)
+        if any(counts.values()):
+            logger.info("Lifecycle tick: %s", counts)
+    except Exception:  # never let one failed tick kill the scheduler
+        logger.exception("Lifecycle tick failed")

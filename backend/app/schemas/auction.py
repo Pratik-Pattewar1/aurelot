@@ -19,6 +19,16 @@ PUBLIC_STATUSES: tuple[AuctionStatus, ...] = ("scheduled", "live", "closing", "c
 MAX_PRICE = 1_000_000_000_000
 
 
+class AuctionImage(BaseModel):
+    id: UUID
+    url: str
+    alt_text: str
+    is_primary: bool
+    sort_order: int
+    width: int | None = None
+    height: int | None = None
+
+
 class AuctionPublic(BaseModel):
     """What bidders see. Prices are in minor units (e.g. paise)."""
 
@@ -35,7 +45,12 @@ class AuctionPublic(BaseModel):
     bid_count: int | None = Field(
         default=None, description="Number of sealed bids; null when hidden by the admin."
     )
+    primary_image_url: str | None = None
     created_at: datetime
+
+
+class AuctionPublicDetail(AuctionPublic):
+    images: list[AuctionImage] = []
 
 
 class AuctionAdmin(AuctionPublic):
@@ -43,7 +58,26 @@ class AuctionAdmin(AuctionPublic):
     show_bid_count: bool
     created_by: UUID
     updated_at: datetime
+    version: int
     bid_count: int  # type: ignore[assignment]  # admins always see the count (never amounts)
+
+
+class AuctionAdminDetail(AuctionAdmin):
+    cancel_reason: str | None = None
+    images: list[AuctionImage] = []
+
+
+# ---------------------------------------------------------------------------
+# Write models
+# ---------------------------------------------------------------------------
+def _strip(value: str | None) -> str | None:
+    return value.strip() if isinstance(value, str) else value
+
+
+def _require_tz(value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is None:
+        raise ValueError("must include a timezone offset (e.g. 2026-12-01T10:00:00Z)")
+    return value
 
 
 class AuctionCreate(BaseModel):
@@ -56,20 +90,11 @@ class AuctionCreate(BaseModel):
     currency: Literal["INR"] = "INR"
     start_time: datetime
     end_time: datetime
-    status: Literal["draft", "scheduled"] = "draft"
+    status: Literal["draft"] = "draft"  # publishing is a separate, checked action
     show_bid_count: bool = True
 
-    @field_validator("title", "description", "category", "item_condition")
-    @classmethod
-    def _strip(cls, value: str | None) -> str | None:
-        return value.strip() if isinstance(value, str) else value
-
-    @field_validator("start_time", "end_time")
-    @classmethod
-    def _require_timezone(cls, value: datetime) -> datetime:
-        if value.tzinfo is None:
-            raise ValueError("must include a timezone offset (e.g. 2026-12-01T10:00:00Z)")
-        return value
+    _strip_text = field_validator("title", "description", "category", "item_condition")(_strip)
+    _tz = field_validator("start_time", "end_time")(_require_tz)
 
     @model_validator(mode="after")
     def _check_consistency(self) -> "AuctionCreate":
@@ -80,3 +105,46 @@ class AuctionCreate(BaseModel):
         if self.reserve_price is not None and self.reserve_price < self.starting_price:
             raise ValueError("reserve_price cannot be lower than starting_price")
         return self
+
+
+class AuctionUpdate(BaseModel):
+    """Partial update. Only fields present in the request body are changed.
+    `version` must match the current version (optimistic locking)."""
+
+    version: int = Field(ge=1)
+    title: str | None = Field(default=None, min_length=3, max_length=140)
+    description: str | None = Field(default=None, max_length=5000)
+    category: str | None = Field(default=None, min_length=1, max_length=60)
+    item_condition: str | None = Field(default=None, max_length=60)
+    starting_price: int | None = Field(default=None, ge=0, le=MAX_PRICE)
+    reserve_price: int | None = Field(default=None, ge=0, le=MAX_PRICE)
+    start_time: datetime | None = None
+    end_time: datetime | None = None
+    show_bid_count: bool | None = None
+
+    _strip_text = field_validator("title", "description", "category", "item_condition")(_strip)
+    _tz = field_validator("start_time", "end_time")(_require_tz)
+
+    @model_validator(mode="after")
+    def _no_null_for_required_columns(self) -> "AuctionUpdate":
+        # reserve_price and item_condition may be cleared with null; the rest may not.
+        for name in ("title", "description", "category", "starting_price", "start_time",
+                     "end_time", "show_bid_count"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        return self
+
+
+class VersionedAction(BaseModel):
+    version: int = Field(ge=1)
+
+
+class CancelRequest(VersionedAction):
+    reason: str = Field(min_length=5, max_length=500)
+
+    _strip_reason = field_validator("reason")(_strip)
+
+
+class ImageUpdate(BaseModel):
+    is_primary: bool | None = None
+    alt_text: str | None = Field(default=None, max_length=300)

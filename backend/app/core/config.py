@@ -52,6 +52,14 @@ class Settings(BaseSettings):
     jwt_leeway_seconds: int = 30
     jwks_cache_seconds: int = 600
 
+    # --- Supabase Storage (backend only; bypasses Storage RLS) ---
+    supabase_secret_key: SecretStr | None = None
+    storage_bucket: str = "auction-images"
+
+    # --- Auction lifecycle scheduler ---
+    lifecycle_enabled: bool = True
+    lifecycle_interval_seconds: int = 10
+
     # --- HTTP ---
     cors_origins: str = "http://localhost:3000"
 
@@ -65,7 +73,14 @@ class Settings(BaseSettings):
                 return SecretStr("postgresql+asyncpg://" + _encode_raw_at_in_password(url[len(prefix):]))
         raise ValueError("DATABASE_URL must start with postgresql://")
 
-    @field_validator("supabase_jwt_secret", mode="before")
+    @field_validator("supabase_secret_key")
+    @classmethod
+    def _must_be_secret_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and value.get_secret_value().startswith("sb_publishable_"):
+            raise ValueError("SUPABASE_SECRET_KEY must be a secret key, not the publishable key")
+        return value
+
+    @field_validator("supabase_jwt_secret", "supabase_secret_key", mode="before")
     @classmethod
     def _empty_secret_is_none(cls, value: object) -> object:
         return None if value in ("", None) else value

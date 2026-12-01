@@ -10,7 +10,7 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
+from sqlalchemy.exc import DBAPIError, IntegrityError, InterfaceError, OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger("app.errors")
@@ -44,6 +44,24 @@ class NotFoundError(AppError):
     code = "not_found"
 
 
+class ConflictError(AppError):
+    """The request is valid but conflicts with the resource's current state."""
+
+    status_code = 409
+    code = "conflict"
+
+
+class BusinessRuleError(AppError):
+    """A domain rule rejected the request (e.g. publish checklist not met)."""
+
+    status_code = 422
+    code = "rule_violation"
+
+    def __init__(self, message: str, *, problems: list[str] | None = None, code: str | None = None):
+        super().__init__(message, code=code)
+        self.problems = problems or []
+
+
 class ServiceUnavailableError(AppError):
     status_code = 503
     code = "service_unavailable"
@@ -60,7 +78,8 @@ def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError) -> JSONResponse:
         headers = {"WWW-Authenticate": "Bearer"} if exc.status_code == 401 else None
-        return JSONResponse(_body(exc.code, exc.message), exc.status_code, headers=headers)
+        details = getattr(exc, "problems", None) or None
+        return JSONResponse(_body(exc.code, exc.message, details), exc.status_code, headers=headers)
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
@@ -82,6 +101,15 @@ def register_exception_handlers(app: FastAPI) -> None:
         logger.error("Database unavailable: %s", exc.__class__.__name__)
         return JSONResponse(
             _body("database_unavailable", "The database is temporarily unavailable"), 503
+        )
+
+    @app.exception_handler(IntegrityError)
+    async def _integrity_error(_: Request, exc: IntegrityError) -> JSONResponse:
+        # Constraint or lifecycle-trigger rejection (e.g. a concurrent state change).
+        logger.warning("Integrity error: %s", exc.orig.__class__.__name__ if exc.orig else "unknown")
+        return JSONResponse(
+            _body("conflict", "The change conflicts with the current state of this record. Reload and try again."),
+            409,
         )
 
     @app.exception_handler(DBAPIError)

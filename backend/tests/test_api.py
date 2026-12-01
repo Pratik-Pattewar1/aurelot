@@ -51,7 +51,7 @@ def test_admin_routes_reject_bidders(client):
 
 async def test_marketplace_never_lists_drafts():
     # Returns before touching the database, so no session is needed.
-    page = await auction_service.list_marketplace(None, "draft", 10, 0)  # type: ignore[arg-type]
+    page = await auction_service.list_marketplace(None, None, "draft", 10, 0)  # type: ignore[arg-type]
     assert page.items == [] and page.total == 0
 
 
@@ -85,6 +85,7 @@ def test_auction_create_valid():
         {"start_time": datetime.now() + timedelta(hours=1)},              # naive datetime
         {"starting_price": -1},
         {"status": "live"},                                               # cannot create live
+        {"status": "scheduled"},                                          # publishing is a separate action
     ],
 )
 def test_auction_create_rejects_invalid(overrides):
