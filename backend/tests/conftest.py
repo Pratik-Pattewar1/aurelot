@@ -32,7 +32,10 @@ class FakeJWKSClient:
         self._kid = kid
 
     def get_signing_key_from_jwt(self, token: str) -> _SigningKey:
-        if jwt.get_unverified_header(token).get("kid") != self._kid:
+        # Like the real PyJWKClient: parses the whole token (unverified) first,
+        # so malformed payloads surface here exactly as they do in production.
+        unverified = jwt.api_jwt.decode_complete(token, options={"verify_signature": False})
+        if unverified["header"].get("kid") != self._kid:
             raise jwt.PyJWKClientError("Unable to find a signing key that matches")
         return _SigningKey(self._public_key)
 

@@ -1,0 +1,201 @@
+"""End-to-end permission check with REAL Supabase-issued tokens.
+
+    python scripts/e2e_auth_check.py            (backend must be running on :8000)
+
+1. Creates two temporary, pre-confirmed users directly in Supabase Auth
+   (no confirmation email is sent): one bidder, one admin.
+2. Signs both in via Supabase's password grant -> genuine ES256 access tokens.
+3. Exercises FastAPI and Supabase's public REST API as each user.
+4. Always deletes the temporary users (and their profiles) afterwards.
+
+Passwords and tokens live only in memory and are never printed.
+Exit code 0 = every check passed.
+"""
+
+import asyncio
+import json
+import os
+import secrets
+import sys
+import uuid
+from pathlib import Path
+
+import httpx
+
+os.chdir(Path(__file__).resolve().parents[1])
+from _db import connect  # noqa: E402
+
+API = os.getenv("E2E_API_URL", "http://localhost:8000/api/v1")
+FRONTEND_ENV = Path(__file__).resolve().parents[2] / "frontend" / ".env.local"
+
+results: list[tuple[bool, str]] = []
+
+
+def check(ok: bool, label: str) -> None:
+    results.append((ok, label))
+    print(f"  [{'PASS' if ok else 'FAIL'}] {label}")
+
+
+def read_public_env() -> tuple[str, str]:
+    env = dict(
+        line.split("=", 1)
+        for line in FRONTEND_ENV.read_text(encoding="utf-8").splitlines()
+        if "=" in line and not line.startswith("#")
+    )
+    return env["NEXT_PUBLIC_SUPABASE_URL"].rstrip("/"), env["NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"]
+
+
+async def create_user(conn, email: str, password: str) -> uuid.UUID:
+    uid = uuid.uuid4()
+    async with conn.transaction():
+        await conn.execute(
+            """
+            insert into auth.users (
+              instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+              raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+              confirmation_token, recovery_token, email_change_token_new, email_change,
+              email_change_token_current, phone_change, phone_change_token, reauthentication_token)
+            values ('00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated', $2,
+                    extensions.crypt($3, extensions.gen_salt('bf')), now(),
+                    '{"provider":"email","providers":["email"]}', $4::jsonb, now(), now(),
+                    '', '', '', '', '', '', '', '')
+            """,
+            uid, email, password, json.dumps({"full_name": "E2E Temporary User"}),
+        )
+        await conn.execute(
+            """
+            insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at)
+            values ($1, $2, $3::jsonb, 'email', now(), now())
+            """,
+            str(uid), uid, json.dumps({"sub": str(uid), "email": email, "email_verified": True}),
+        )
+        await conn.execute(
+            """insert into public.audit_logs (action, entity_type, entity_id, metadata)
+               values ('e2e.temp_user_created', 'profile', $1, '{"via":"e2e_auth_check.py"}')""",
+            str(uid),
+        )
+    return uid
+
+
+async def sign_in(client: httpx.AsyncClient, base: str, key: str, email: str, password: str) -> str:
+    r = await client.post(
+        f"{base}/auth/v1/token?grant_type=password",
+        headers={"apikey": key},
+        json={"email": email, "password": password},
+    )
+    if r.status_code != 200:
+        raise RuntimeError(f"Supabase sign-in failed: HTTP {r.status_code}")
+    return r.json()["access_token"]
+
+
+async def main() -> int:
+    base, key = read_public_env()
+    conn = await connect()
+    created: list[uuid.UUID] = []
+    tag = secrets.token_hex(4)
+    bidder_email, admin_email = f"e2e-bidder-{tag}@example.invalid", f"e2e-admin-{tag}@example.invalid"
+    bidder_pw, admin_pw = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
+
+    try:
+        draft_id = await conn.fetchval("select id from public.auctions where status='draft' limit 1")
+        live_id = await conn.fetchval("select id from public.auctions where status='live' limit 1")
+        published = await conn.fetchval(
+            "select count(*) from public.auctions where status in ('scheduled','live','closing','closed')"
+        )
+        total = await conn.fetchval("select count(*) from public.auctions")
+
+        created.append(await create_user(conn, bidder_email, bidder_pw))
+        admin_id = await create_user(conn, admin_email, admin_pw)
+        created.append(admin_id)
+        await conn.execute("update public.profiles set role='admin' where id=$1", admin_id)
+
+        async with httpx.AsyncClient(timeout=20) as client:
+            bidder = await sign_in(client, base, key, bidder_email, bidder_pw)
+            admin = await sign_in(client, base, key, admin_email, admin_pw)
+            check(True, "Supabase issued real access tokens for both temporary users")
+
+            def h(token: str) -> dict:
+                return {"Authorization": f"Bearer {token}"}
+
+            print("\nBidder (real Supabase JWT -> FastAPI -> PostgreSQL):")
+            r = await client.get(f"{API}/me", headers=h(bidder))
+            check(r.status_code == 200 and r.json()["role"] == "bidder" and r.json()["email"] == bidder_email,
+                  f"GET /me -> {r.status_code}, role={r.json().get('role') if r.status_code == 200 else '-'}")
+
+            r = await client.get(f"{API}/auctions", headers=h(bidder))
+            body = r.json()
+            check(r.status_code == 200 and body["total"] == published,
+                  f"GET /auctions -> {r.status_code}, {body.get('total')} visible (expected {published} published)")
+            check(all(a["status"] != "draft" for a in body.get("items", [])), "no draft auctions in marketplace")
+            check(all("reserve_price" not in a for a in body.get("items", [])), "no reserve_price in marketplace items")
+
+            r = await client.get(f"{API}/auctions", params={"status": "draft"}, headers=h(bidder))
+            check(r.status_code == 200 and r.json()["total"] == 0, "GET /auctions?status=draft -> empty")
+
+            r = await client.get(f"{API}/auctions/{draft_id}", headers=h(bidder))
+            check(r.status_code == 404, f"GET /auctions/<draft id> -> {r.status_code} (expected 404)")
+
+            r = await client.get(f"{API}/auctions/{live_id}", headers=h(bidder))
+            check(r.status_code == 200 and "reserve_price" not in r.json(), f"GET /auctions/<live id> -> {r.status_code}, no reserve")
+
+            r = await client.get(f"{API}/admin/auctions", headers=h(bidder))
+            check(r.status_code == 403, f"GET /admin/auctions as bidder -> {r.status_code} (expected 403)")
+
+            r = await client.post(f"{API}/admin/auctions", headers=h(bidder), json={"title": "x"})
+            check(r.status_code in (403, 422) and r.status_code != 201,
+                  f"POST /admin/auctions as bidder -> {r.status_code} (must not be 201)")
+
+            print("\nBidder token against Supabase's public REST API (RLS with a real user JWT):")
+            rest = {"apikey": key, **h(bidder)}
+            for table in ("bids", "bid_events", "audit_logs"):
+                r = await client.get(f"{base}/rest/v1/{table}?select=*&limit=1", headers=rest)
+                check(r.status_code in (401, 403), f"REST {table} -> {r.status_code} (denied)")
+            r = await client.get(f"{base}/rest/v1/auctions?select=reserve_price&limit=1", headers=rest)
+            check(r.status_code in (401, 403), f"REST auctions.reserve_price -> {r.status_code} (column denied)")
+            r = await client.get(f"{base}/rest/v1/auctions?select=id,status", headers=rest)
+            statuses = [a["status"] for a in r.json()] if r.status_code == 200 else []
+            check(r.status_code == 200 and "draft" not in statuses and len(statuses) == published,
+                  f"REST auctions (allowed columns) -> {len(statuses)} rows, no drafts")
+            r = await client.patch(f"{base}/rest/v1/profiles?id=eq.{created[0]}", headers=rest, json={"role": "admin"})
+            role_now = await conn.fetchval("select role::text from public.profiles where id=$1", created[0])
+            check(role_now == "bidder", f"REST self-promotion attempt -> {r.status_code}, role still '{role_now}'")
+
+            print("\nAdmin (real Supabase JWT, role from PostgreSQL):")
+            r = await client.get(f"{API}/me", headers=h(admin))
+            check(r.status_code == 200 and r.json()["role"] == "admin", f"GET /me -> {r.status_code}, role=admin")
+            r = await client.get(f"{API}/admin/auctions", headers=h(admin))
+            items = r.json().get("items", []) if r.status_code == 200 else []
+            check(r.status_code == 200 and len(items) == total, f"GET /admin/auctions -> {r.status_code}, {len(items)} of {total}")
+            check(any(a["status"] == "draft" for a in items), "admin sees the draft auction")
+            check(all("reserve_price" in a for a in items), "admin sees reserve prices")
+            r = await client.post(f"{API}/admin/auctions", headers=h(admin), json={"title": "x"})
+            check(r.status_code == 422, f"POST /admin/auctions invalid payload -> {r.status_code} (validated, nothing created)")
+
+            print("\nToken tampering:")
+            r = await client.get(f"{API}/me")
+            check(r.status_code == 401, f"no token -> {r.status_code}")
+            head, payload, sig = bidder.split(".")
+            forged_payload = payload[:-4] + ("AAAA" if payload[-4:] != "AAAA" else "BBBB")
+            r = await client.get(f"{API}/me", headers=h(f"{head}.{forged_payload}.{sig}"))
+            check(r.status_code == 401, f"modified payload, original signature -> {r.status_code}")
+    except Exception as exc:  # noqa: BLE001
+        check(False, f"unexpected error: {type(exc).__name__}: {str(exc)[:160]}")
+    finally:
+        for uid in created:
+            await conn.execute("delete from auth.users where id=$1", uid)  # cascades identities + profile
+            await conn.execute(
+                """insert into public.audit_logs (action, entity_type, entity_id, metadata)
+                   values ('e2e.temp_user_deleted', 'profile', $1, '{"via":"e2e_auth_check.py"}')""",
+                str(uid),
+            )
+        left = await conn.fetchval("select count(*) from auth.users where email like 'e2e-%@example.invalid'")
+        print(f"\nCleanup: temporary users remaining = {left}")
+        await conn.close()
+
+    failed = [label for ok, label in results if not ok]
+    print(f"\n{len(results) - len(failed)}/{len(results)} checks passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))

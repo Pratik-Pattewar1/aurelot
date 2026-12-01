@@ -123,3 +123,17 @@ def test_algorithm_confusion_with_public_key_is_rejected(ec_private_key):
     signature = b64(hmac.new(public_pem, f"{header}.{payload}".encode(), hashlib.sha256).digest())
     with pytest.raises(AuthenticationError):
         v.verify(f"{header}.{payload}.{signature}")
+
+
+def test_tampered_payload_with_invalid_json_is_401_not_500(verifier, make_token):
+    """Regression: a payload edited to invalid JSON used to escape as a 500."""
+    head, payload, sig = make_token().split(".")
+    tampered = payload[:-4] + ("AAAA" if payload[-4:] != "AAAA" else "BBBB")
+    with pytest.raises(AuthenticationError):
+        verifier.verify(f"{head}.{tampered}.{sig}")
+
+
+@pytest.mark.parametrize("garbage", ["a.b.c", "eyJhbGciOiJFUzI1NiJ9.!!!.x", "....", "x" * 50])
+def test_garbage_tokens_never_raise_unexpected_errors(verifier, garbage):
+    with pytest.raises(AuthenticationError):
+        verifier.verify(garbage)

@@ -87,7 +87,14 @@ class SupabaseTokenVerifier:
         if not isinstance(algorithm, str):
             raise AuthenticationError("Malformed access token")
 
-        key = self._resolve_key(token, algorithm)
+        try:
+            key = self._resolve_key(token, algorithm)
+        except (AuthenticationError, ServiceUnavailableError):
+            raise
+        except (jwt.PyJWTError, ValueError, TypeError, KeyError) as exc:
+            # PyJWKClient parses the (unverified) payload to find the key; a
+            # tampered payload can raise JSONDecodeError/UnicodeDecodeError here.
+            raise AuthenticationError("Malformed access token") from exc
 
         try:
             claims = jwt.decode(
@@ -101,7 +108,7 @@ class SupabaseTokenVerifier:
             )
         except jwt.ExpiredSignatureError as exc:
             raise AuthenticationError("Access token has expired", code="token_expired") from exc
-        except jwt.PyJWTError as exc:
+        except (jwt.PyJWTError, ValueError, TypeError) as exc:
             raise AuthenticationError("Invalid access token") from exc
 
         if claims.get("role") != "authenticated":
