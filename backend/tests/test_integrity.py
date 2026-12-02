@@ -88,3 +88,13 @@ def test_integrity_endpoints_are_admin_only(client, method, path):
     finally:
         client.app.dependency_overrides.clear()
     assert r.status_code == 403
+
+
+def test_no_ai_module_touches_confidential_bid_data():
+    """AI must never see unrevealed bids: no AI module may reference bid storage or decryption."""
+    ai_dir = Path(__file__).resolve().parents[1] / "app" / "ai"
+    forbidden = re.compile(r"ciphertext|revealed_amount|revealed_nonce|commitment|public\.bids\b|\.decrypt\(|bid_crypto")
+    for path in ai_dir.rglob("*.py"):
+        code = re.sub(r'"""[\s\S]*?"""', "", path.read_text(encoding="utf-8"))
+        code = "\n".join(l for l in code.splitlines() if not l.strip().startswith("#"))
+        assert not forbidden.search(code), f"app/ai/{path.name} references confidential bid data"
