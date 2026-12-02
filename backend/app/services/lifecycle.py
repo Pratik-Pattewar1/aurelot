@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.db.session import unit_of_work
 from app.core.bid_crypto import BidCipher
 from app.repositories import audit, lifecycle as repo
-from app.services import bid_reveal
+from app.services import bid_reveal, search as search_service
 
 logger = logging.getLogger("app.lifecycle")
 
@@ -35,12 +35,18 @@ async def run_tick(session: AsyncSession) -> dict[str, int]:
     return {"went_live": len(went_live), "closing": len(closing), "closed": len(closed)}
 
 
-async def scheduled_job(session_factory: async_sessionmaker[AsyncSession], cipher: BidCipher | None = None) -> None:
+async def scheduled_job(session_factory: async_sessionmaker[AsyncSession], cipher: BidCipher | None = None,
+                        embedder=None) -> None:
     try:
         async with session_factory() as session:
             counts = await run_tick(session)
         # Auctions WITH bids: decrypt, verify and pick the winner (reveal engine).
         counts["revealed"] = await bid_reveal.finalize_due(session_factory, cipher)
+        if embedder is not None:  # keep search embeddings fresh (public text only)
+            try:
+                counts["embedded"] = await search_service.refresh_embeddings(session_factory, embedder)
+            except Exception:
+                logger.warning("Embedding refresh failed; search falls back to keywords")
         if any(counts.values()):
             logger.info("Lifecycle tick: %s", counts)
     except Exception:  # never let one failed tick kill the scheduler

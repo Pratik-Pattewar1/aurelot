@@ -10,14 +10,16 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routers import admin, ai, auctions, bids, health, me
+from app.api.routers import admin, ai, auctions, bids, health, me, search
 from app.ai.gemini import GeminiService
 from app.ai.listing import RateLimiter
+from app.ai.search import Embedder
 from app.core.bid_crypto import BidCipher, parse_keyring
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
@@ -59,6 +61,7 @@ def create_app(
         app.state.bid_cipher = build_bid_cipher(settings)
         app.state.ai = GeminiService(settings, app.state.session_factory)
         app.state.ai_rate_limiter = RateLimiter(limit=12, per_seconds=60)
+        app.state.embedder = Embedder(Path(settings.embeddings_cache_dir), enabled=settings.embeddings_enabled)
         if not app.state.ai.configured:
             logging.getLogger("app").warning("GEMINI_API_KEY not set: AI features use deterministic fallbacks")
         if app.state.bid_cipher is None:
@@ -71,7 +74,7 @@ def create_app(
             scheduler = AsyncIOScheduler(timezone="UTC")
             scheduler.add_job(
                 lifecycle.scheduled_job, "interval", seconds=settings.lifecycle_interval_seconds,
-                args=[app.state.session_factory, app.state.bid_cipher], id="auction-lifecycle",
+                args=[app.state.session_factory, app.state.bid_cipher, app.state.embedder], id="auction-lifecycle",
                 max_instances=1, coalesce=True, next_run_time=datetime.now(UTC),
             )
             scheduler.start()
@@ -120,7 +123,7 @@ def create_app(
 
     register_exception_handlers(app)
 
-    for router in (health.router, me.router, auctions.router, bids.router, admin.router, ai.router):
+    for router in (health.router, me.router, auctions.router, bids.router, admin.router, ai.router, search.router):
         app.include_router(router, prefix=API_PREFIX)
 
     return app

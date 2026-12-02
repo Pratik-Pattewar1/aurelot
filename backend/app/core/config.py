@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     ai_breaker_failures: int = 3          # consecutive failures that open the circuit
     ai_breaker_cooldown_seconds: int = 120
 
+    # --- Local semantic search (fastembed, no external API) ---
+    embeddings_enabled: bool = True
+    embeddings_cache_dir: str = str(BACKEND_DIR / ".cache" / "fastembed")
+
     # --- Auction lifecycle scheduler ---
     lifecycle_enabled: bool = True
     lifecycle_interval_seconds: int = 10

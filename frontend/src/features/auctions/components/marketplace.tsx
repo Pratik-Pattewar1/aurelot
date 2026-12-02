@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 
 import { useAuctions } from "../hooks/use-auctions";
 import { AuctionCard } from "./auction-card";
+import { SmartSearch } from "./smart-search";
 
 const FILTERS: { label: string; value?: AuctionStatus }[] = [
   { label: "All" },
@@ -20,9 +21,13 @@ const FILTERS: { label: string; value?: AuctionStatus }[] = [
 export function Marketplace() {
   const [status, setStatus] = useState<AuctionStatus | undefined>();
   const { data, error, isPending, refetch, isFetching } = useAuctions(status);
+  const [searching, setSearching] = useState(false);
 
   return (
     <section className="grid gap-6">
+      <SmartSearch onActiveChange={setSearching} />
+      {!searching && (
+      <>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Filter by status" className="inline-flex rounded-full bg-muted p-1">
           {FILTERS.map((f) => (
@@ -73,6 +78,8 @@ export function Marketplace() {
             <AuctionCard key={auction.id} auction={auction} />
           ))}
         </div>
+      )}
+      </>
       )}
     </section>
   );

@@ -13,3 +13,4 @@ python-multipart==0.0.34
 google-genai==3.6.1
 scikit-learn==1.9.1
 networkx==3.7
+fastembed==0.9.1
