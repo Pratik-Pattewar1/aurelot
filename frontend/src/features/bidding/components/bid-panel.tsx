@@ -122,48 +122,67 @@ function LiveBidForm({ auction, bidderId }: { auction: AuctionPublicDetail; bidd
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-5">
       {myBid.isPending ? (
-        <Skeleton className="h-24 rounded-xl" />
+        <Skeleton className="h-40 rounded-xl" />
       ) : server ? (
-        <div className="grid gap-2 rounded-xl bg-success/8 p-4 text-sm ring-1 ring-success/25">
-          <p className="flex items-center justify-between gap-2 font-medium">
-            <span className="flex items-center gap-2"><ShieldCheck className="size-4 text-success" aria-hidden /> Your bid is sealed</span>
-            <span className="text-xs font-normal text-muted-foreground">revision {server.revision}</span>
-          </p>
-          <p className="font-heading text-3xl">
-            {knownAmount !== null ? formatMoney(knownAmount, auction.currency) : "Amount hidden"}
-          </p>
-          {knownAmount === null && (
-            <p className="text-xs text-muted-foreground">
-              The amount is only stored on the device you bid from. The server keeps it encrypted until closing.
+        <section className="grid min-w-0 gap-4 rounded-xl bg-success/8 p-4 ring-1 ring-success/25" aria-label="Your sealed bid">
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <ShieldCheck className="size-4 shrink-0 text-success" aria-hidden /> Your bid is sealed
             </p>
-          )}
-          <div className="flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded bg-background/70 px-2 py-1 font-mono text-[11px]" title="Your commitment (receipt)">
-              {server.commitment}
-            </code>
-            <Button size="icon-sm" variant="ghost" aria-label="Copy commitment"
-                    onClick={() => navigator.clipboard?.writeText(server.commitment).then(() => toast.success("Copied"))}>
-              <Copy aria-hidden />
-            </Button>
-            {local && local.commitment === server.commitment && (
-              <Button size="icon-sm" variant="ghost" aria-label="Download receipt" onClick={() => downloadReceipt(local, auction.title)}>
-                <Download aria-hidden />
-              </Button>
+            <span className="shrink-0 rounded-full bg-background/80 px-2 py-0.5 text-[11px] font-medium text-muted-foreground ring-1 ring-foreground/10">
+              Revision {server.revision}
+            </span>
+          </div>
+
+          <div className="grid gap-0.5">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Your current bid</p>
+            <p className="font-heading text-3xl leading-tight tabular-nums">
+              {knownAmount !== null ? formatMoney(knownAmount, auction.currency) : "Hidden"}
+            </p>
+            {knownAmount === null && (
+              <p className="text-xs text-muted-foreground">
+                The amount is only stored on the device you bid from. The server keeps it encrypted until closing.
+              </p>
             )}
           </div>
-        </div>
+
+          <div className="grid min-w-0 gap-2">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Receipt (commitment)</p>
+            {/* Wraps instead of forcing one 64-char line: a nowrap hash was what widened the card. */}
+            <code className="block min-w-0 rounded-lg bg-background/80 px-3 py-2 font-mono text-[11px] leading-relaxed break-all ring-1 ring-foreground/5">
+              {server.commitment}
+            </code>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" className="h-8 flex-1"
+                      onClick={() => navigator.clipboard?.writeText(server.commitment).then(() => toast.success("Receipt copied"))}>
+                <Copy aria-hidden /> Copy
+              </Button>
+              {local && local.commitment === server.commitment && (
+                <Button size="sm" variant="outline" className="h-8 flex-1" onClick={() => downloadReceipt(local, auction.title)}>
+                  <Download aria-hidden /> Download
+                </Button>
+              )}
+            </div>
+          </div>
+        </section>
       ) : null}
 
-      <form onSubmit={review} className="grid gap-2" noValidate>
-        <Label htmlFor="bid-amount">{server ? "Revise your sealed bid (₹)" : "Your sealed bid (₹)"}</Label>
-        <div className="flex gap-2">
-          <Input id="bid-amount" inputMode="decimal" autoComplete="off" placeholder={String(auction.starting_price / 100)}
-                 value={input} onChange={(e) => { setInput(e.target.value); setError(null); }}
-                 aria-invalid={Boolean(error) || undefined} aria-describedby="bid-help" className="h-10 tabular-nums" />
-          <Button type="submit" size="lg" className="h-10 px-4" disabled={submit.isPending || !input.trim()}>
-            {server ? "Revise" : "Seal bid"}
+      <form onSubmit={review} className="grid min-w-0 gap-2" noValidate>
+        <Label htmlFor="bid-amount" className="font-medium">
+          {server ? "Revise your sealed bid" : "Place your sealed bid"}
+        </Label>
+        <div className="flex min-w-0 gap-2">
+          <div className="relative min-w-0 flex-1">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground" aria-hidden>₹</span>
+            <Input id="bid-amount" inputMode="decimal" autoComplete="off" placeholder={String(auction.starting_price / 100)}
+                   value={input} onChange={(e) => { setInput(e.target.value); setError(null); }}
+                   aria-invalid={Boolean(error) || undefined} aria-describedby="bid-help"
+                   className="h-10 pl-7 tabular-nums" />
+          </div>
+          <Button type="submit" className="h-10 shrink-0 px-4" disabled={submit.isPending || !input.trim()}>
+            <Lock aria-hidden /> {server ? "Revise" : "Seal bid"}
           </Button>
         </div>
         {error ? (

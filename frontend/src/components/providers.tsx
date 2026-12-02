@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { Toaster } from "@/components/ui/sonner";
 import { ApiError } from "@/lib/api/client";
+import { cacheActionForAuthEvent } from "@/lib/auth-cache";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 function makeQueryClient() {
@@ -27,11 +28,19 @@ function makeQueryClient() {
 export function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(makeQueryClient);
 
-  // Drop cached private data the moment the user signs out (or switches account).
+  // Drop cached private data when the user signs out or a DIFFERENT user signs in.
+  // Supabase also emits SIGNED_IN when it merely restores the existing session on
+  // page load; clearing then would orphan the page's in-flight queries and leave
+  // the UI stuck on loading skeletons. So we react to identity changes only.
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
-    const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_OUT" || event === "SIGNED_IN") queryClient.clear();
+    let currentUserId: string | null | undefined; // undefined = not known yet
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      const userId = session?.user?.id ?? null;
+      const action = cacheActionForAuthEvent(event, currentUserId, userId);
+      if (action === "clear") queryClient.clear(); // sign-out: the app navigates to /login
+      if (action === "reset") void queryClient.resetQueries(); // account switch: refetch, keep observers
+      currentUserId = userId;
     });
     return () => data.subscription.unsubscribe();
   }, [queryClient]);
