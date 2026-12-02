@@ -1,0 +1,104 @@
+"""Sealed-bid API schemas.
+
+Strict types on input (no coercion: "100" or 1.5 are rejected, never guessed).
+Receipts never contain the bid amount; amounts are returned only after closure.
+"""
+
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
+
+from app.core.bid_crypto import MAX_AMOUNT
+
+HEX64 = r"^[0-9a-f]{64}$"
+
+
+class BidSubmit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    amount: StrictInt = Field(ge=0, le=MAX_AMOUNT, description="Bid in minor units (paise)")
+    nonce: str = Field(pattern=HEX64, description="32 random bytes, lowercase hex, fresh for every revision")
+    commitment: str = Field(pattern=HEX64, description="SHA-256 commitment computed by the client")
+
+
+class BidReceipt(BaseModel):
+    """Proof of a sealed submission. Deliberately contains no amount."""
+
+    auction_id: UUID
+    bid_id: UUID
+    revision: int
+    commitment: str
+    submitted_at: datetime
+    first_submitted_at: datetime
+    duplicate: bool = Field(default=False, description="True when the same commitment was re-sent (idempotent retry)")
+
+
+class MyBid(BaseModel):
+    bid: BidReceipt | None
+
+
+Outcome = Literal["winner", "reserve_not_met", "no_valid_bids", "no_bids"]
+
+
+class RevealedBid(BaseModel):
+    """One revealed bid, anonymised: anyone can recompute its commitment only if
+    they also know the bidder id, which is never published."""
+
+    commitment: str
+    amount: int | None
+    nonce: str | None
+    verified: bool
+    invalid_reason: str | None
+    is_winner: bool
+
+
+class MyResult(BaseModel):
+    commitment: str
+    amount: int | None
+    verified: bool
+    rank: int | None
+    won: bool
+
+
+class AuctionResult(BaseModel):
+    auction_id: UUID
+    outcome: Outcome
+    clearing_price: int | None
+    currency: str
+    total_bids: int
+    valid_bids: int
+    reserve_met: bool
+    commitments_root: str | None
+    finalized_at: datetime
+    bids: list[RevealedBid]
+    my_result: MyResult | None = None
+
+
+class AdminRevealedBid(RevealedBid):
+    bidder_id: UUID
+    bidder_name: str
+    revision: int
+    submitted_at: datetime
+
+
+class AdminAuctionResult(AuctionResult):
+    winner_id: UUID | None
+    winner_name: str | None
+    bids: list[AdminRevealedBid]  # type: ignore[assignment]
+
+
+class AuditVerification(BaseModel):
+    checked: int
+    intact: bool
+    first_broken_seq: int | None
+    head_hash: str | None
+
+
+class Notification(BaseModel):
+    id: UUID
+    type: str
+    payload: dict
+    read_at: datetime | None
+    created_at: datetime

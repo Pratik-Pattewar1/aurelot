@@ -10,6 +10,7 @@ import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/features/auth/hooks/use-me";
+import { NotificationBell } from "@/features/bidding/components/notification-bell";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -73,6 +74,7 @@ export function AppHeader() {
               )}
             </div>
           ) : null}
+          {me && <NotificationBell />}
           <Button variant="ghost" size="sm" onClick={signOut} disabled={signingOut}>
             <LogOut aria-hidden /> <span className="hidden sm:inline">Sign out</span>
           </Button>

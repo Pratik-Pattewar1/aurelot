@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/api/client";
 import type { AuctionInput } from "@/lib/api/types";
 
 import { useAdminAuction, useUpdateAuction } from "../api";
+import { AdminResults } from "./admin-results";
 import { AuctionForm } from "./auction-form";
 import { ImageManager } from "./image-manager";
 import { LifecyclePanel } from "./lifecycle-panel";
@@ -84,6 +85,7 @@ export function AuctionEditor({ id }: { id: string }) {
         </div>
         <div className="grid gap-6 lg:sticky lg:top-24">
           <LifecyclePanel auction={auction} />
+          <AdminResults auction={auction} />
           <ImageManager auction={auction} />
         </div>
       </div>

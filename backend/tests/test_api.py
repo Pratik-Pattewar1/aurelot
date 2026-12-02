@@ -107,3 +107,10 @@ def test_already_encoded_password_is_unchanged():
 def test_database_url_is_normalised_to_asyncpg():
     s = make_settings(database_url="postgresql://u:p@host:5432/postgres")
     assert s.database_url.get_secret_value().startswith("postgresql+asyncpg://")
+
+
+def test_engine_never_puts_sql_parameters_in_errors():
+    from app.db.session import create_engine
+
+    engine = create_engine(make_settings())
+    assert engine.sync_engine.hide_parameters is True

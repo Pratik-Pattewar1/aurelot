@@ -20,6 +20,9 @@ def create_engine(settings: Settings) -> AsyncEngine:
         max_overflow=settings.db_max_overflow,
         pool_pre_ping=True,
         pool_recycle=1800,
+        # Never put bound parameters (ciphertexts, commitments, emails...) into
+        # exception messages, which may end up in logs.
+        hide_parameters=True,
         # Supabase requires TLS. Timeouts keep requests from hanging forever.
         connect_args={"ssl": "require", "timeout": 10, "command_timeout": 15},
     )

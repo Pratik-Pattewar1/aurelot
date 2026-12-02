@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CalendarClock, Lock, ShieldCheck } from "lucide-react";
+import { ArrowLeft, CalendarClock, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 
 import { ErrorState } from "@/components/query-state";
@@ -10,6 +10,8 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 
 import { useAuction } from "../hooks/use-auctions";
 import { Countdown } from "./countdown";
+import { BidPanel } from "@/features/bidding/components/bid-panel";
+
 import { Gallery } from "./gallery";
 import { StatusBadge } from "./status-badge";
 
@@ -103,15 +105,7 @@ export function AuctionDetail({ id }: { id: string }) {
             )}
           </dl>
 
-          <div className="grid gap-2 rounded-xl border border-dashed p-4 text-sm">
-            <p className="flex items-center gap-2 font-medium">
-              <Lock className="size-4 text-brass" aria-hidden /> Sealed bidding
-            </p>
-            <p className="text-muted-foreground">
-              Secure bid submission with a verifiable receipt is being built in the next release. Amounts
-              will stay encrypted until this auction closes.
-            </p>
-          </div>
+          <BidPanel auction={auction} />
 
           <p className="flex items-start gap-2 text-xs text-muted-foreground">
             <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden />

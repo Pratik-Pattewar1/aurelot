@@ -21,6 +21,8 @@ ADMIN_ENDPOINTS = [
     ("DELETE", f"/api/v1/admin/auctions/{AID}?version=1", None),
     ("PATCH", f"/api/v1/admin/auctions/{AID}/images/{IMG}", {"is_primary": True}),
     ("DELETE", f"/api/v1/admin/auctions/{AID}/images/{IMG}", None),
+    ("GET", f"/api/v1/admin/auctions/{AID}/results", None),
+    ("GET", "/api/v1/admin/audit/verify", None),
 ]
 
 

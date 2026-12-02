@@ -19,7 +19,8 @@ from app.schemas.auction import (
     VersionedAction,
 )
 from app.schemas.common import Page
-from app.services import auction_admin as svc
+from app.schemas.bid import AdminAuctionResult, AuditVerification
+from app.services import auction_admin as svc, results
 from app.services.image_processing import MAX_UPLOAD_BYTES
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -124,3 +125,14 @@ async def delete_image(
     auction_id: UUID, image_id: UUID, admin: AdminDep, session: SessionDep, storage: StorageDep
 ) -> AuctionAdminDetail:
     return await svc.delete_image(session, storage, admin.id, auction_id, image_id)
+
+
+@router.get("/auctions/{auction_id}/results", response_model=AdminAuctionResult,
+            summary="Revealed results with bidder identities (only after closure)")
+async def auction_results(auction_id: UUID, _: AdminDep, session: SessionDep) -> AdminAuctionResult:
+    return await results.admin_result(session, auction_id)
+
+
+@router.get("/audit/verify", response_model=AuditVerification, summary="Verify the audit log hash chain")
+async def verify_audit(_: AdminDep, session: SessionDep) -> AuditVerification:
+    return await results.verify_audit_chain(session)

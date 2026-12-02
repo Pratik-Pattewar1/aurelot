@@ -9,6 +9,7 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.bid_crypto import BidCipher
 from app.core.errors import AuthenticationError, PermissionDeniedError
 from app.core.security import SupabaseTokenVerifier, TokenClaims
 from app.db.session import get_session
@@ -25,6 +26,13 @@ def get_storage(request: Request) -> StorageClient:
 
 
 StorageDep = Annotated[StorageClient, Depends(get_storage)]
+
+
+def get_bid_cipher(request: Request) -> BidCipher | None:
+    return request.app.state.bid_cipher
+
+
+BidCipherDep = Annotated[BidCipher | None, Depends(get_bid_cipher)]
 
 
 @dataclass(frozen=True, slots=True)

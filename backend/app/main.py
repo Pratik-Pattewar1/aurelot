@@ -15,7 +15,8 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routers import admin, auctions, health, me
+from app.api.routers import admin, auctions, bids, health, me
+from app.core.bid_crypto import BidCipher, parse_keyring
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.request_guard import RequestGuardMiddleware
@@ -25,6 +26,13 @@ from app.services import lifecycle
 from app.services.storage import StorageClient
 
 API_PREFIX = "/api/v1"
+
+
+def build_bid_cipher(settings: Settings) -> BidCipher | None:
+    """Fails fast on a malformed keyring rather than starting with broken crypto."""
+    if settings.bid_encryption_keys is None:
+        return None
+    return BidCipher(parse_keyring(settings.bid_encryption_keys.get_secret_value()), settings.bid_active_key_version)
 
 
 def create_app(
@@ -46,6 +54,9 @@ def create_app(
         app.state.session_factory = create_session_factory(engine)
         app.state.token_verifier = token_verifier or SupabaseTokenVerifier(settings)
         app.state.storage = StorageClient(settings)
+        app.state.bid_cipher = build_bid_cipher(settings)
+        if app.state.bid_cipher is None:
+            logging.getLogger("app").warning("BID_ENCRYPTION_KEYS not set: bidding and reveal are disabled")
         if not app.state.storage.configured:
             logging.getLogger("app").warning("SUPABASE_SECRET_KEY not set: image uploads are disabled")
 
@@ -54,7 +65,7 @@ def create_app(
             scheduler = AsyncIOScheduler(timezone="UTC")
             scheduler.add_job(
                 lifecycle.scheduled_job, "interval", seconds=settings.lifecycle_interval_seconds,
-                args=[app.state.session_factory], id="auction-lifecycle",
+                args=[app.state.session_factory, app.state.bid_cipher], id="auction-lifecycle",
                 max_instances=1, coalesce=True, next_run_time=datetime.now(UTC),
             )
             scheduler.start()
@@ -103,7 +114,7 @@ def create_app(
 
     register_exception_handlers(app)
 
-    for router in (health.router, me.router, auctions.router, admin.router):
+    for router in (health.router, me.router, auctions.router, bids.router, admin.router):
         app.include_router(router, prefix=API_PREFIX)
 
     return app
