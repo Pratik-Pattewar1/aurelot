@@ -39,8 +39,25 @@ def sealed(aid: str, uid: str, amount: int) -> dict:
     return {"amount": amount, "nonce": nonce, "commitment": commit(aid, uid, amount, nonce)}
 
 
-async def purge_auction(conn, auction_id) -> None:
+async def purge_auction(conn, auction_id, attempts: int = 5) -> None:
+    """Retries on deadlock: ALTER TABLE takes table locks that can collide with the
+    running scheduler. Each attempt is one transaction, so a failed attempt leaves
+    every guard trigger enabled."""
+    import asyncpg
+
+    for attempt in range(attempts):
+        try:
+            await _purge_once(conn, auction_id)
+            return
+        except asyncpg.DeadlockDetectedError:
+            if attempt == attempts - 1:
+                raise
+            await asyncio.sleep(1.5 * (attempt + 1))
+
+
+async def _purge_once(conn, auction_id) -> None:
     async with conn.transaction():
+        await conn.execute("set local lock_timeout = '10s'")
         for t, trg in (("bid_events", "bid_events_append_only"), ("bids", "bids_guard_write"),
                        ("auction_results", "auction_results_append_only"), ("auctions", "auctions_guard_delete")):
             await conn.execute(f"alter table public.{t} disable trigger {trg}")

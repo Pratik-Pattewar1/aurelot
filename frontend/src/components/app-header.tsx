@@ -22,7 +22,9 @@ export function AppHeader() {
 
   const links = [
     { href: "/marketplace", label: "Marketplace" },
-    ...(me?.role === "admin" ? [{ href: "/admin", label: "Admin" }] : []),
+    ...(me?.role === "admin"
+      ? [{ href: "/admin", label: "Admin" }, { href: "/admin/integrity", label: "Integrity" }]
+      : []),
   ];
 
   async function signOut() {
@@ -44,7 +46,7 @@ export function AppHeader() {
 
         <nav aria-label="Main" className="flex items-center gap-1">
           {links.map((l) => {
-            const active = pathname === l.href || pathname.startsWith(`${l.href}/`);
+            const active = pathname === l.href || (l.href !== "/admin" && pathname.startsWith(`${l.href}/`)) || (l.href === "/admin" && pathname.startsWith("/admin/auctions"));
             return (
               <Link
                 key={l.href}

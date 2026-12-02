@@ -11,3 +11,5 @@ APScheduler==3.11.3
 pillow==13.0.0
 python-multipart==0.0.34
 google-genai==3.6.1
+scikit-learn==1.9.1
+networkx==3.7

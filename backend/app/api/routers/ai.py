@@ -1,12 +1,15 @@
 """Admin-only AI endpoints. Every route depends on AdminDep."""
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, File, Request, UploadFile
+from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from app.ai.listing import ListingSuggestion, suggest_listing
-from app.api.deps import AdminDep
+from app.api.deps import AdminDep, SessionDep
+from app.services import integrity as integrity_service
 from app.core.errors import BusinessRuleError
 from app.services.image_processing import MAX_UPLOAD_BYTES, process_image
 
@@ -30,3 +33,24 @@ async def listing_suggestions(
         raise BusinessRuleError("Images must be 5 MB or smaller.", code="invalid_image")
     sanitized = await run_in_threadpool(process_image, raw)  # same pipeline as uploads: sniff, strip EXIF, re-encode
     return await suggest_listing(request.app.state.ai, sanitized.data)
+
+
+# ---------------------------------------------------------------- integrity --
+
+class RunRequest(BaseModel):
+    synthetic: bool = False
+
+
+@router.post("/integrity/runs", summary="Run the Bid Integrity Monitor (metadata only; flags for human review)")
+async def integrity_run(body: RunRequest, admin: AdminDep, session: SessionDep) -> dict:
+    return await integrity_service.run(session, synthetic=body.synthetic, admin_id=admin.id)
+
+
+@router.get("/integrity/latest", summary="Latest integrity run with flags and relationship graph")
+async def integrity_latest(_: AdminDep, session: SessionDep, synthetic: bool = False) -> dict:
+    return await integrity_service.latest(session, synthetic=synthetic)
+
+
+@router.patch("/integrity/flags/{flag_id}", summary="Record a human review decision (no automatic action)")
+async def integrity_review(flag_id: UUID, body: integrity_service.FlagReview, admin: AdminDep, session: SessionDep) -> dict:
+    return await integrity_service.review(session, flag_id=flag_id, admin_id=admin.id, payload=body)
