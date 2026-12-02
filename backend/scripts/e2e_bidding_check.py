@@ -45,9 +45,10 @@ async def purge_auction(conn, auction_id) -> None:
                        ("auction_results", "auction_results_append_only"), ("auctions", "auctions_guard_delete")):
             await conn.execute(f"alter table public.{t} disable trigger {trg}")
         await conn.execute("delete from public.notifications where payload->>'auction_id' = $1", str(auction_id))
+        # FK order: results reference the winning bid; events reference bids.
+        await conn.execute("delete from public.auction_results where auction_id = $1", auction_id)
         await conn.execute("delete from public.bid_events where auction_id = $1", auction_id)
         await conn.execute("delete from public.bids where auction_id = $1", auction_id)
-        await conn.execute("delete from public.auction_results where auction_id = $1", auction_id)
         await conn.execute("delete from public.auctions where id = $1", auction_id)
         for t, trg in (("bid_events", "bid_events_append_only"), ("bids", "bids_guard_write"),
                        ("auction_results", "auction_results_append_only"), ("auctions", "auctions_guard_delete")):
