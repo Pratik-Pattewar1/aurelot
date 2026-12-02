@@ -61,6 +61,14 @@ class Settings(BaseSettings):
     bid_encryption_keys: SecretStr | None = None
     bid_active_key_version: int = 1
 
+    # --- AI (Gemini; optional: every AI feature degrades gracefully without it) ---
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.8-flash"  # first in the fallback chain; see app/ai/gemini.py
+    ai_timeout_seconds: float = 30.0
+    ai_cache_ttl_hours: int = 24 * 7
+    ai_breaker_failures: int = 3          # consecutive failures that open the circuit
+    ai_breaker_cooldown_seconds: int = 120
+
     # --- Auction lifecycle scheduler ---
     lifecycle_enabled: bool = True
     lifecycle_interval_seconds: int = 10
@@ -85,7 +93,7 @@ class Settings(BaseSettings):
             raise ValueError("SUPABASE_SECRET_KEY must be a secret key, not the publishable key")
         return value
 
-    @field_validator("supabase_jwt_secret", "supabase_secret_key", "bid_encryption_keys", mode="before")
+    @field_validator("supabase_jwt_secret", "supabase_secret_key", "bid_encryption_keys", "gemini_api_key", mode="before")
     @classmethod
     def _empty_secret_is_none(cls, value: object) -> object:
         return None if value in ("", None) else value

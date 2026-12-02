@@ -15,7 +15,9 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routers import admin, auctions, bids, health, me
+from app.api.routers import admin, ai, auctions, bids, health, me
+from app.ai.gemini import GeminiService
+from app.ai.listing import RateLimiter
 from app.core.bid_crypto import BidCipher, parse_keyring
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
@@ -55,6 +57,10 @@ def create_app(
         app.state.token_verifier = token_verifier or SupabaseTokenVerifier(settings)
         app.state.storage = StorageClient(settings)
         app.state.bid_cipher = build_bid_cipher(settings)
+        app.state.ai = GeminiService(settings, app.state.session_factory)
+        app.state.ai_rate_limiter = RateLimiter(limit=12, per_seconds=60)
+        if not app.state.ai.configured:
+            logging.getLogger("app").warning("GEMINI_API_KEY not set: AI features use deterministic fallbacks")
         if app.state.bid_cipher is None:
             logging.getLogger("app").warning("BID_ENCRYPTION_KEYS not set: bidding and reveal are disabled")
         if not app.state.storage.configured:
@@ -114,7 +120,7 @@ def create_app(
 
     register_exception_handlers(app)
 
-    for router in (health.router, me.router, auctions.router, bids.router, admin.router):
+    for router in (health.router, me.router, auctions.router, bids.router, admin.router, ai.router):
         app.include_router(router, prefix=API_PREFIX)
 
     return app

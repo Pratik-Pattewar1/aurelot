@@ -20,7 +20,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.core.errors import AuthenticationError, ServiceUnavailableError
 
 MAX_REQUEST_BYTES = 6 * 1024 * 1024  # 5 MB image + multipart overhead
-UPLOAD_PATH = re.compile(r"^/api/v1/admin/auctions/[^/]+/images/?$")
+UPLOAD_PATH = re.compile(r"^/api/v1/admin/(auctions/[^/]+/images|ai/listing-suggestions)/?$")
 
 
 async def _respond(send: Send, status: int, code: str, message: str, extra_headers: list | None = None) -> None:

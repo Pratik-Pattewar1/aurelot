@@ -47,13 +47,22 @@ interface FormState {
   show_bid_count: boolean;
 }
 
-function initialState(a?: AuctionAdminDetail): FormState {
+/** Text fields an assistant (AI Listing Studio) may pre-fill on the CREATE form. */
+export interface ListingPrefill {
+  title?: string;
+  description?: string;
+  category?: string;
+  item_condition?: string | null;
+}
+
+function initialState(a?: AuctionAdminDetail, prefill?: ListingPrefill): FormState {
   if (!a) {
     const start = new Date(Date.now() + 60 * 60 * 1000);
     start.setMinutes(0, 0, 0);
     const end = new Date(start.getTime() + 3 * 24 * 60 * 60 * 1000);
     return {
-      title: "", description: "", category: "", item_condition: "", starting_price: "", reserve_price: "",
+      title: prefill?.title ?? "", description: prefill?.description ?? "", category: prefill?.category ?? "",
+      item_condition: prefill?.item_condition ?? "", starting_price: "", reserve_price: "",
       start_time: isoToLocalInput(start.toISOString()), end_time: isoToLocalInput(end.toISOString()),
       show_bid_count: true,
     };
@@ -101,10 +110,12 @@ export interface AuctionFormProps {
   error: unknown;
   /** Create: full input. Edit: only the fields that changed. */
   onSubmit: (values: Partial<AuctionInput>) => void;
+  /** Create only: suggested text (remount the form with a new key to apply). */
+  prefill?: ListingPrefill;
 }
 
-export function AuctionForm({ auction, submitLabel, pending, error, onSubmit }: AuctionFormProps) {
-  const original = useMemo(() => initialState(auction), [auction]);
+export function AuctionForm({ auction, submitLabel, pending, error, onSubmit, prefill }: AuctionFormProps) {
+  const original = useMemo(() => initialState(auction, prefill), [auction, prefill]);
   const [state, setState] = useState<FormState>(original);
   const [clientErrors, setClientErrors] = useState<Partial<Record<Field, string>>>({});
   const editable = editableFields(auction?.status ?? "new");
