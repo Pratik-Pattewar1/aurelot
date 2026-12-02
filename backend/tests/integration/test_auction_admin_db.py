@@ -1,5 +1,6 @@
 """Admin auction management + lifecycle against the REAL database (rolled back)."""
 
+import asyncio
 import os
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -152,12 +153,19 @@ async def test_lifecycle_tick_moves_auctions_through_states(db):
     due_start = await _insert_raw(db, admin, "scheduled", "-1 minute", "1 day")
     not_due = await _insert_raw(db, admin, "scheduled", "1 hour", "1 day")
     ended_no_bids = await _insert_raw(db, admin, "live", "-2 hours", "-1 minute")
-    ended_with_bid = await _insert_raw(db, admin, "live", "-2 hours", "-1 minute")
+    # Migration 006 forbids bids after end_time, so: end in 2s, bid now, then wait.
+    ended_with_bid = await db.scalar(text(
+        """insert into public.auctions (created_by, title, description, category, starting_price,
+                                        start_time, end_time, status)
+           values (:a, 'Lifecycle lot', :d, 'Art', 100, now() - interval '2 hours',
+                   clock_timestamp() + interval '2 seconds', 'live') returning id"""), {"a": admin, "d": DESC})
     bidder = await _user(db)
     await db.execute(text(
         """insert into public.bids (auction_id, bidder_id, ciphertext, iv, key_version, commitment)
            values (:a, :b, '\\x00', '\\x00', 1, repeat('a', 64))"""), {"a": ended_with_bid, "b": bidder})
+    await asyncio.sleep(2.5)
 
+    # No bid cipher configured: auctions with bids must stay in 'closing' (never guessed).
     counts = await lifecycle.run_tick(db)
 
     assert await _status(db, due_start) == "live"

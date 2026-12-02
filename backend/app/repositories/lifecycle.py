@@ -1,4 +1,5 @@
-"""Time-driven lifecycle transitions. Each statement is atomic and idempotent,
+"""Time-driven lifecycle transitions. Each statement is atomic and idempotent.
+clock_timestamp() (not now(), the transaction start) matches the bid trigger in 006,
 and `skip locked` lets several workers run safely at the same time."""
 
 from uuid import UUID
@@ -14,7 +15,7 @@ async def activate_due(session: AsyncSession) -> list[UUID]:
             """
             with due as (
               select id from public.auctions
-              where status = 'scheduled' and start_time <= now()
+              where status = 'scheduled' and start_time <= clock_timestamp()
               for update skip locked
             )
             update public.auctions a set status = 'live'
@@ -33,7 +34,7 @@ async def begin_closing_due(session: AsyncSession) -> list[UUID]:
             """
             with due as (
               select id from public.auctions
-              where status = 'live' and end_time <= now()
+              where status = 'live' and end_time <= clock_timestamp()
               for update skip locked
             )
             update public.auctions a set status = 'closing'

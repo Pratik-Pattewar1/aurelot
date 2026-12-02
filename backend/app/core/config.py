@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     supabase_secret_key: SecretStr | None = None
     storage_bucket: str = "auction-images"
 
+    # --- Sealed bids (AES-256-GCM keyring, backend only) ---
+    # "1:<base64 32-byte key>[,2:<...>]". Old versions stay listed for decryption.
+    bid_encryption_keys: SecretStr | None = None
+    bid_active_key_version: int = 1
+
     # --- Auction lifecycle scheduler ---
     lifecycle_enabled: bool = True
     lifecycle_interval_seconds: int = 10
@@ -80,7 +85,7 @@ class Settings(BaseSettings):
             raise ValueError("SUPABASE_SECRET_KEY must be a secret key, not the publishable key")
         return value
 
-    @field_validator("supabase_jwt_secret", "supabase_secret_key", mode="before")
+    @field_validator("supabase_jwt_secret", "supabase_secret_key", "bid_encryption_keys", mode="before")
     @classmethod
     def _empty_secret_is_none(cls, value: object) -> object:
         return None if value in ("", None) else value
