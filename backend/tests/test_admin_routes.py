@@ -45,10 +45,13 @@ def test_admin_endpoints_forbid_bidders(client, method, path, body):
     assert r.status_code == 403, (method, path, r.status_code)
 
 
-def test_image_upload_forbids_bidders(client):
+def test_image_upload_forbids_bidders(client, make_token):
+    # A VALID token passes the pre-body guard; the role dependency must then return 403.
     client.app.dependency_overrides[get_current_user] = _bidder
     try:
-        r = client.post(f"/api/v1/admin/auctions/{AID}/images", files={"file": ("x.jpg", b"\xff\xd8\xff", "image/jpeg")})
+        r = client.post(f"/api/v1/admin/auctions/{AID}/images",
+                        headers={"Authorization": f"Bearer {make_token()}"},
+                        files={"file": ("x.jpg", b"\xff\xd8\xff", "image/jpeg")})
     finally:
         client.app.dependency_overrides.clear()
     assert r.status_code == 403

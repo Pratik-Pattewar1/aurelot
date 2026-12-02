@@ -189,6 +189,13 @@ async def main() -> int:
 
             print("\nServer-rendered admin pages (real session cookies):")
             ref = base.split("//")[1].split(".")[0]
+            # Values a bidder must never receive: draft titles and every reserve price (raw and formatted).
+            private_markers = [r_["title"] for r_ in await conn.fetch("select title from public.auctions where status='draft'")]
+            for (reserve,) in await conn.fetch("select reserve_price from public.auctions where reserve_price is not null"):
+                rupees = reserve // 100
+                indian = f"{rupees:,}" if rupees < 100_000 else None  # en-IN grouping == western below 1 lakh
+                private_markers += [f'"reserve_price":{reserve}', f"₹{indian}" if indian else f'"reserve_price":{reserve}']
+            private_markers = [m for m in private_markers if len(m) >= 4]
             for who, email, pw in (("admin", admin_email, admin_pw), ("bidder", bidder_email, bidder_pw)):
                 sess = (await client.post(f"{base}/auth/v1/token?grant_type=password", headers={"apikey": key},
                                           json={"email": email, "password": pw})).json()
@@ -209,8 +216,10 @@ async def main() -> int:
                         check(r.status_code == 200 and marker in r.text and "Administrators only" not in r.text,
                               f"SSR {label} as admin -> {r.status_code}, admin UI rendered")
                     else:
-                        check(r.status_code == 200 and "Administrators only" in r.text and marker not in r.text,
-                              f"SSR {label} as bidder -> forbidden view, no admin markup in response")
+                        leaked = [t for t in private_markers if t in r.text]
+                        check(r.status_code == 200 and "Administrators only" in r.text and marker not in r.text and not leaked,
+                              f"SSR {label} as bidder -> HTTP {r.status_code}, forbidden view, "
+                              f"no admin markup, private values leaked: {len(leaked)}")
 
             print("\nToken tampering:")
             r = await client.get(f"{API}/me")

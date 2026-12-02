@@ -13,6 +13,8 @@ from app.core.errors import ServiceUnavailableError
 
 logger = logging.getLogger("app.storage")
 
+PUBLIC_CACHE_SECONDS = 300
+
 
 class StorageClient:
     def __init__(self, settings: Settings, http: httpx.AsyncClient | None = None):
@@ -40,7 +42,9 @@ class StorageClient:
             **self._headers(),
             "Content-Type": content_type,
             "x-upsert": "false",
-            "Cache-Control": "max-age=31536000, immutable",
+            # Short on purpose: the CDN keeps serving cached copies after deletion until
+            # max-age expires, so a removed photo stays reachable for at most 5 minutes.
+            "Cache-Control": f"max-age={PUBLIC_CACHE_SECONDS}",
         }
         try:
             r = await self._http.post(f"{self._base}/object/{self._bucket}/{path}", content=data, headers=headers)

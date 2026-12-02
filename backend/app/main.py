@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routers import admin, auctions, health, me
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
+from app.core.request_guard import RequestGuardMiddleware
 from app.core.security import SupabaseTokenVerifier
 from app.db.session import create_engine, create_session_factory
 from app.services import lifecycle
@@ -74,6 +75,8 @@ def create_app(
     )
     app.state.settings = settings
 
+    # Added before CORS so CORS (outer) still decorates the guard's 401/413 responses.
+    app.add_middleware(RequestGuardMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,

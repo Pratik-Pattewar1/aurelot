@@ -174,3 +174,21 @@ async def test_bidder_view_hides_drafts_with_real_rows():
     finally:
         await tx.rollback()
         await conn.close()
+
+
+async def test_user_with_audit_history_can_be_deleted_and_audit_keeps_actor():
+    """Regression (migration 005): append-only audit_logs must not block account deletion."""
+    conn = await _connect()
+    tx = conn.transaction()
+    await tx.start()
+    try:
+        uid = await _create_auth_user(conn, {"full_name": "Departing admin"})
+        await conn.execute(
+            "insert into public.audit_logs (actor_id, action, entity_type) values ($1::uuid, 'test.action', 'test')", uid
+        )
+        await conn.execute("delete from auth.users where id = $1::uuid", uid)
+        kept = await conn.fetchval("select count(*) from public.audit_logs where actor_id = $1::uuid", uid)
+        assert kept == 1
+    finally:
+        await tx.rollback()
+        await conn.close()
