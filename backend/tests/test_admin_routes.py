@@ -23,6 +23,8 @@ ADMIN_ENDPOINTS = [
     ("DELETE", f"/api/v1/admin/auctions/{AID}/images/{IMG}", None),
     ("GET", f"/api/v1/admin/auctions/{AID}/results", None),
     ("GET", "/api/v1/admin/audit/verify", None),
+    ("GET", "/api/v1/admin/analytics", None),
+    ("POST", "/api/v1/admin/analytics/report", None),
 ]
 
 

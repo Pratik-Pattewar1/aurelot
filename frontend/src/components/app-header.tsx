@@ -23,7 +23,7 @@ export function AppHeader() {
   const links = [
     { href: "/marketplace", label: "Marketplace" },
     ...(me?.role === "admin"
-      ? [{ href: "/admin", label: "Admin" }, { href: "/admin/integrity", label: "Integrity" }]
+      ? [{ href: "/admin", label: "Admin" }, { href: "/admin/analytics", label: "Analytics" }, { href: "/admin/integrity", label: "Integrity" }]
       : []),
   ];
 
@@ -41,10 +41,10 @@ export function AppHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/85 backdrop-blur supports-[backdrop-filter]:bg-background/70">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
-        <Brand href="/marketplace" />
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-6">
+        <Brand href="/marketplace" className="shrink-0" />
 
-        <nav aria-label="Main" className="flex items-center gap-1">
+        <nav aria-label="Main" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {links.map((l) => {
             const active = pathname === l.href || (l.href !== "/admin" && pathname.startsWith(`${l.href}/`)) || (l.href === "/admin" && pathname.startsWith("/admin/auctions"));
             return (
@@ -53,7 +53,7 @@ export function AppHeader() {
                 href={l.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground",
+                  "shrink-0 whitespace-nowrap rounded-md px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground sm:px-3",
                   active && "bg-muted font-medium text-foreground",
                 )}
               >
@@ -63,7 +63,7 @@ export function AppHeader() {
           })}
         </nav>
 
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
           {isPending ? (
             <Skeleton className="h-5 w-28" />
           ) : me ? (

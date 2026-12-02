@@ -4,7 +4,7 @@ by the AdminDep dependency on EACH route, never by the caller)."""
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, File, Form, Query, Response, UploadFile, status
+from fastapi import APIRouter, File, Form, Query, Request, Response, UploadFile, status
 
 from app.api.deps import AdminDep, SessionDep, StorageDep
 from app.core.errors import BusinessRuleError
@@ -20,7 +20,7 @@ from app.schemas.auction import (
 )
 from app.schemas.common import Page
 from app.schemas.bid import AdminAuctionResult, AuditVerification
-from app.services import auction_admin as svc, results
+from app.services import analytics as analytics_service, auction_admin as svc, results
 from app.services.image_processing import MAX_UPLOAD_BYTES
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -136,3 +136,20 @@ async def auction_results(auction_id: UUID, _: AdminDep, session: SessionDep) ->
 @router.get("/audit/verify", response_model=AuditVerification, summary="Verify the audit log hash chain")
 async def verify_audit(_: AdminDep, session: SessionDep) -> AuditVerification:
     return await results.verify_audit_chain(session)
+
+
+# ---------------------------------------------------------------- analytics --
+
+
+@router.get("/analytics", summary="Platform analytics (post-closure money figures; counts only for live auctions)")
+async def analytics(_: AdminDep, session: SessionDep) -> dict:
+    return await analytics_service.compute(session)
+
+
+@router.post("/analytics/report", response_model=analytics_service.AnalyticsReport,
+             summary="AI narrative of the computed analytics (template fallback)")
+async def analytics_report(admin: AdminDep, session: SessionDep, request: Request) -> analytics_service.AnalyticsReport:
+    request.app.state.ai_rate_limiter.check(admin.id)
+    facts = await analytics_service.compute(session)
+    narrative_facts = {k: v for k, v in facts.items() if k != "top_auctions"}  # aggregates only: no titles/ids
+    return await analytics_service.report(request.app.state.ai, narrative_facts)
