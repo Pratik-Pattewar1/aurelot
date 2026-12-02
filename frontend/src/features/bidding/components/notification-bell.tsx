@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
@@ -15,11 +16,15 @@ import { cn } from "@/lib/utils";
 
 import { type AppNotification, useMarkNotificationRead, useNotifications } from "../api";
 
-function describe(n: AppNotification): string {
+export function describeNotification(n: AppNotification): string {
   const title = String(n.payload.title ?? "an auction");
   switch (n.type) {
     case "auction.won":
       return `You won "${title}" for ${formatMoney(Number(n.payload.amount), String(n.payload.currency ?? "INR"))}`;
+    case "auction.published":
+      return `New auction: "${title}"`;
+    case "auction.cancelled":
+      return `"${title}" was cancelled. Your sealed bid was never opened`;
     case "auction.ended":
       return n.payload.outcome === "reserve_not_met"
         ? `"${title}" closed without a sale (reserve not met)`
@@ -50,6 +55,8 @@ export function NotificationBell() {
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80">
+        {/* Base UI: a group label must live inside a group (else runtime error #31). */}
+        <DropdownMenuGroup>
         <DropdownMenuLabel>Notifications</DropdownMenuLabel>
         {items.length === 0 ? (
           <p className="px-2 py-4 text-center text-sm text-muted-foreground">Nothing yet.</p>
@@ -65,12 +72,13 @@ export function NotificationBell() {
             >
               <span className={cn("mt-1.5 size-1.5 shrink-0 rounded-full", n.read_at ? "bg-transparent" : "bg-brass")} aria-hidden />
               <span className="grid gap-0.5">
-                <span className={cn("text-sm leading-snug", !n.read_at && "font-medium")}>{describe(n)}</span>
+                <span className={cn("text-sm leading-snug", !n.read_at && "font-medium")}>{describeNotification(n)}</span>
                 <span className="text-xs text-muted-foreground">{formatDateTime(n.created_at)}</span>
               </span>
             </DropdownMenuItem>
           ))
         )}
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

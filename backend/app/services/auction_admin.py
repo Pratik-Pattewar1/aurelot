@@ -11,6 +11,7 @@ import uuid
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import text
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -18,7 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.errors import BusinessRuleError, NotFoundError, ServiceUnavailableError
 from app.db.session import unit_of_work
 from app.domain import auction_rules as rules
-from app.repositories import audit, auctions as repo, images as image_repo
+from app.repositories import audit, auctions as repo, bids as bid_repo, images as image_repo
 from app.schemas.auction import (
     AuctionAdmin,
     AuctionAdminDetail,
@@ -131,6 +132,13 @@ async def publish(
             session, actor_id=admin_id, action="auction.published", entity_type="auction",
             entity_id=str(auction_id), metadata={"status": target},
         )
+        # Personal notification for every active bidder (delivered live via Realtime).
+        await session.execute(text(
+            """insert into public.notifications (user_id, type, payload)
+               select p.id, 'auction.published',
+                      jsonb_build_object('auction_id', cast(:aid as text), 'title', cast(:title as text), 'status', cast(:status as text))
+               from public.profiles p where p.role = 'bidder' and not p.is_suspended"""),
+            {"aid": str(auction_id), "title": current["title"], "status": target})
     return await get_detail(session, storage, auction_id)
 
 
@@ -162,6 +170,10 @@ async def cancel(
             entity_id=str(auction_id),
             metadata={"previous_status": current["status"], "reason": payload.reason, "bid_count": current["bid_count"]},
         )
+        # Tell everyone who placed a sealed bid (their bids stay sealed forever).
+        for bidder_id in await bid_repo.bidder_ids(session, auction_id):
+            await bid_repo.insert_notification(session, bidder_id, "auction.cancelled",
+                                               {"auction_id": str(auction_id), "title": current["title"], "reason": payload.reason})
     return await get_detail(session, storage, auction_id)
 
 

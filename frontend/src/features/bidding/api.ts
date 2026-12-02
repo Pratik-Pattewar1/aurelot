@@ -96,7 +96,7 @@ export function useNotifications() {
   return useQuery({
     queryKey: ["notifications"],
     queryFn: () => authedApi<AppNotification[]>("/me/notifications"),
-    refetchInterval: 30_000,
+    refetchInterval: 120_000, // safety net only; Realtime pushes changes instantly
   });
 }
 

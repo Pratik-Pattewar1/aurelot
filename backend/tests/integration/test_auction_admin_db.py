@@ -197,3 +197,28 @@ async def test_bidder_marketplace_never_shows_cancelled_or_draft(db):
     await svc.cancel(db, STORAGE, admin, live.id, CancelRequest(version=live.version, reason="Withdrawn"))
     ids = {a.id for a in (await market.list_marketplace(db, STORAGE, None, 100, 0)).items}
     assert draft.id not in ids and live.id not in ids
+
+
+async def test_publish_notifies_active_bidders_only(db):
+    admin = await _user(db, "admin")
+    bidder, suspended = await _user(db), await _user(db)
+    await db.execute(text("update public.profiles set is_suspended = true where id = :id"), {"id": suspended})
+    a = await _create(db, admin)
+    await svc.publish(db, STORAGE, admin, a.id, a.version)
+    rows = dict((await db.execute(text(
+        "select user_id, type from public.notifications where payload->>'auction_id' = :a"), {"a": str(a.id)})).all())
+    assert rows.get(bidder) == "auction.published"
+    assert suspended not in rows and admin not in rows
+
+
+async def test_cancel_notifies_bidders_without_amounts(db):
+    admin, bidder = await _user(db, "admin"), await _user(db)
+    live = await svc.publish(db, STORAGE, admin, (await _create(db, admin, start_in=timedelta(minutes=-1))).id, 1)
+    await db.execute(text(
+        """insert into public.bids (auction_id, bidder_id, ciphertext, iv, key_version, commitment)
+           values (:a, :b, '\x01', '\x02', 1, repeat('c', 64))"""), {"a": live.id, "b": bidder})
+    cur = await svc.get_detail(db, STORAGE, live.id)
+    await svc.cancel(db, STORAGE, admin, live.id, CancelRequest(version=cur.version, reason="Donor withdrew the item"))
+    payload = await db.scalar(text(
+        "select payload::text from public.notifications where user_id=:u and type='auction.cancelled'"), {"u": bidder})
+    assert payload and "Donor withdrew" in payload and "amount" not in payload

@@ -192,3 +192,45 @@ async def test_user_with_audit_history_can_be_deleted_and_audit_keeps_actor():
     finally:
         await tx.rollback()
         await conn.close()
+
+
+async def test_realtime_publication_is_exactly_the_safe_tables():
+    conn = await _connect()
+    try:
+        tables = {r[0] for r in await conn.fetch(
+            "select tablename from pg_publication_tables where pubname = 'supabase_realtime'")}
+        assert tables == {"notifications", "auction_events"}
+        assert "bids" not in tables and "bid_events" not in tables and "auctions" not in tables
+    finally:
+        await conn.close()
+
+
+async def test_anon_reads_zero_rows_from_realtime_tables():
+    conn = await _connect()
+    tx = conn.transaction()
+    await tx.start()
+    try:
+        uid = await _create_auth_user(conn, {"full_name": "R"})
+        await conn.execute("insert into public.notifications (user_id, type) values ($1::uuid, 'test')", uid)
+        await _as_role(conn, "anon")
+        assert await conn.fetchval("select count(*) from public.notifications") == 0
+        assert await conn.fetchval("select count(*) from public.auction_events") == 0
+    finally:
+        await tx.rollback()
+        await conn.close()
+
+
+async def test_auction_events_never_describe_drafts():
+    conn = await _connect()
+    tx = conn.transaction()
+    await tx.start()
+    try:
+        admin = await _create_auth_user(conn, {"full_name": "A"})
+        aid = await conn.fetchval(
+            """insert into public.auctions (created_by, title, starting_price, start_time, end_time, status)
+               values ($1::uuid, 'Draft only', 100, now(), now() + interval '1 day', 'draft') returning id""", admin)
+        await conn.execute("update public.auctions set status='cancelled' where id=$1", aid)  # draft -> cancelled
+        assert await conn.fetchval("select count(*) from public.auction_events where auction_id=$1", aid) == 0
+    finally:
+        await tx.rollback()
+        await conn.close()
