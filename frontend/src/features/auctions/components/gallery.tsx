@@ -1,5 +1,6 @@
 "use client";
 
+import { ImageOff } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 
@@ -24,8 +25,8 @@ export function Gallery({ images, title, category }: { images: AuctionImage[]; t
         imageClassName="object-contain"
         className="aspect-[16/10] rounded-2xl bg-muted ring-1 ring-foreground/10"
         fallback={
-          <div className="grid size-full place-items-center bg-gradient-to-br from-primary/90 to-primary text-primary-foreground">
-            <span className="font-heading text-6xl opacity-80">{category}</span>
+          <div className="grid size-full place-items-center text-muted-foreground" role="img" aria-label="No photo for this listing">
+            <span className="grid justify-items-center gap-2 text-sm"><ImageOff className="size-8" aria-hidden />No photo · {category}</span>
           </div>
         }
       />
@@ -43,7 +44,7 @@ export function Gallery({ images, title, category }: { images: AuctionImage[]; t
                   i === index ? "ring-2 ring-brass" : "opacity-70 hover:opacity-100",
                 )}
               >
-                <Image src={img.url} alt="" fill sizes="64px" className="object-cover" />
+                <Image src={img.url} alt="" fill sizes="64px" loading="lazy" className="bg-muted object-cover" />
               </button>
             </li>
           ))}

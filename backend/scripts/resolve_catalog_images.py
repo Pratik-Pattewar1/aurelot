@@ -144,12 +144,17 @@ def write_docs() -> None:
     if seed:
         lines += ["", "## Original sample listings (database/seed.sql)", "",
                   "Photos added by `backend/scripts/fix_seed_images.py` to sample listings that had none. These listings",
-                  "are not demonstration-catalogue rows; their credit is recorded here.", "",
+                  "are not demonstration-catalogue rows; their credit is recorded here. Rows marked *(illustrative)*",
+                  "show the type of item, not the listed item itself (their alt text says so).", "",
+                  "Intentionally without a photo: **Original Watercolour: Monsoon over Kerala Backwaters**. It is a",
+                  "specific original artwork; no openly licensed image of a Kerala-backwaters watercolour was found, and a",
+                  "photograph of the backwaters would misrepresent the item. The listing shows a neutral 'No photo' state.", "",
                   "| Listing | Image (source page) | Source | Author | License |", "|---|---|---|---|---|"]
         for imgs in seed.values():
             for img in imgs:
                 lic = f"[{img['license']}]({img['license_url']})" if img.get("license_url") else img["license"]
-                lines.append(f"| {img['listing']} | [{img['file'].replace('|', '/')[:70]}]({img['page_url']}) | {img['source']} | "
+                tag = " *(illustrative)*" if img.get("illustrative") else ""
+                lines.append(f"| {img['listing']}{tag} | [{img['file'].replace('|', '/')[:70]}]({img['page_url']}) | {img['source']} | "
                              f"{img['author'].replace('|', '/')[:80]} | {lic} |")
     DOCS.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {DOCS.relative_to(ROOT)} ({sum(len(v) for v in manifest.values()) + sum(len(v) for v in seed.values())} images)")

@@ -28,5 +28,37 @@
    "height": 500,
    "listing": "Mid-century Teak Writing Desk"
   }
+ ],
+ "seed-god-small-things": [
+  {
+   "id": "48d9b638-e99b-4da3-92f8-f024bf968d33",
+   "file": "The God of small things",
+   "source": "flickr",
+   "page_url": "https://www.flickr.com/photos/58744676@N00/530123900",
+   "image_url": "https://live.staticflickr.com/1103/530123900_ad244847cf_b.jpg",
+   "author": "cherryblossom in japan",
+   "license": "CC BY 2.0",
+   "license_url": "https://creativecommons.org/licenses/by/2.0/",
+   "width": 1024,
+   "height": 768,
+   "listing": "Signed First Edition: The God of Small Things",
+   "illustrative": true
+  }
+ ],
+ "seed-kanchipuram-saree": [
+  {
+   "id": "372bad65-3c47-4077-b603-225de181400c",
+   "file": "Kanchipuram sarees",
+   "source": "flickr",
+   "page_url": "https://www.flickr.com/photos/70877472@N08/7642282200",
+   "image_url": "https://live.staticflickr.com/8156/7642282200_7421d96366_b.jpg",
+   "author": "kvkamal120",
+   "license": "CC BY 2.0",
+   "license_url": "https://creativecommons.org/licenses/by/2.0/",
+   "width": 1024,
+   "height": 683,
+   "listing": "Hand-woven Kanchipuram Silk Saree",
+   "illustrative": true
+  }
  ]
 }

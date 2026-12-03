@@ -1,4 +1,4 @@
-import { Clock, Lock, Users } from "lucide-react";
+import { Clock, ImageOff, Lock, Users } from "lucide-react";
 import Link from "next/link";
 
 import { ImageCarousel } from "@/components/image-carousel";
@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/format";
 import { Countdown } from "./countdown";
 import { StatusBadge } from "./status-badge";
 
-export function AuctionCard({ auction }: { auction: AuctionPublic }) {
+export function AuctionCard({ auction, priority = false }: { auction: AuctionPublic; priority?: boolean }) {
   const images = (auction.image_urls?.length ? auction.image_urls : auction.primary_image_url ? [auction.primary_image_url] : [])
     .map((url, i) => ({ url, alt: i === 0 ? auction.title : `${auction.title}, photo ${i + 1}` }));
   const href = `/auctions/${auction.id}`;
@@ -18,23 +18,23 @@ export function AuctionCard({ auction }: { auction: AuctionPublic }) {
     <article
       className="group relative flex flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/10 transition-all hover:-translate-y-0.5 hover:shadow-lg hover:ring-brass/50 focus-within:ring-2 focus-within:ring-ring motion-reduce:transition-none motion-reduce:hover:translate-y-0"
     >
-      <div className="relative aspect-[4/3] overflow-hidden bg-gradient-to-br from-primary/90 to-primary">
+      <div className="relative aspect-[4/3] overflow-hidden bg-muted">
         <ImageCarousel
           images={images}
           label={auction.title}
-          sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw"
+          priority={priority}
+          // Card widths: 4 columns ≈ 270px (xl), 3 ≈ 340px (lg), 2 = 50vw (sm), full width on phones.
+          sizes="(min-width: 1280px) 270px, (min-width: 1024px) 340px, (min-width: 640px) 50vw, 100vw"
           className="absolute inset-0"
-          imageClassName="transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
+          imageClassName="transition-[transform,opacity] duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
           fallback={
-            <>
-              <div
-                aria-hidden
-                className="absolute inset-0 opacity-[0.07] [background-image:repeating-linear-gradient(45deg,currentColor_0_1px,transparent_1px_12px)] text-primary-foreground"
-              />
-              <span className="absolute inset-x-5 bottom-4 font-heading text-3xl leading-none text-primary-foreground/90">
-                {auction.category}
+            // No photo supplied for this listing (not a loading state).
+            <div className="grid size-full place-items-center text-muted-foreground" role="img" aria-label="No photo for this listing">
+              <span className="grid justify-items-center gap-1 text-xs">
+                <ImageOff className="size-6" aria-hidden />
+                No photo · {auction.category}
               </span>
-            </>
+            </div>
           }
         />
         <StatusBadge status={auction.status} className="pointer-events-none absolute left-4 top-4 z-10 bg-background/90 backdrop-blur" />

@@ -137,3 +137,22 @@
     @apply font-sans;
   }
 }
+
+/* Neutral photo skeleton with a soft shimmer (used while an auction photo is loading). */
+.image-skeleton {
+  background-color: oklch(0.93 0.004 260);
+  background-image: linear-gradient(100deg, transparent 20%, oklch(1 0 0 / 55%) 50%, transparent 80%);
+  background-size: 200% 100%;
+  animation: image-shimmer 1.4s ease-in-out infinite;
+}
+.dark .image-skeleton {
+  background-color: oklch(0.28 0.01 260);
+  background-image: linear-gradient(100deg, transparent 20%, oklch(1 0 0 / 8%) 50%, transparent 80%);
+}
+@keyframes image-shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .image-skeleton { animation: none; }
+}

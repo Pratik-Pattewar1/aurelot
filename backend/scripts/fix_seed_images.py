@@ -35,13 +35,22 @@ from scripts.resolve_catalog_images import HEADERS, candidate, search, write_doc
 TARGETS = {
     "seed-leica-m3": ("Vintage Leica M3 Rangefinder Camera", ["Leica M3", "Leica M3 camera", "Leica rangefinder"]),
     "seed-teak-desk": ("Mid-century Teak Writing Desk", ["teak desk", "mid-century desk", "danish desk", "midcentury desk", "wooden desk"]),
+    "seed-kerala-watercolour": ("Original Watercolour: Monsoon over Kerala Backwaters",
+                                ["watercolor houseboat", "watercolour backwaters", "watercolor painting Kerala", "watercolor palm river painting",
+                                 "Kerala backwaters painting"]),
+    "seed-god-small-things": ("Signed First Edition: The God of Small Things",
+                              ["The God of Small Things", "God of Small Things book", "Arundhati Roy book"]),
+    "seed-kanchipuram-saree": ("Hand-woven Kanchipuram Silk Saree",
+                               ["Kanchipuram saree", "Kanchipuram silk", "kanjivaram saree", "kanchipuram sari"]),
 }
+# Illustrative photos: they show the TYPE of item, not the listed item itself (recorded in alt text and docs).
+ILLUSTRATIVE = {"seed-kerala-watercolour", "seed-god-small-things", "seed-kanchipuram-saree"}
 SHEET = BACKEND / ".cache" / "seed_candidates.jpg"
 CANDIDATES = BACKEND / ".cache" / "seed_candidates.json"
 MANIFEST = BACKEND.parent / "database" / "catalog" / "seed_images.json"
 
 
-def find_candidates() -> None:
+def find_candidates(only: list[str]) -> None:
     import io
 
     from PIL import Image, ImageDraw
@@ -51,6 +60,8 @@ def find_candidates() -> None:
     out = {}
     with httpx.Client(headers=HEADERS, timeout=40, follow_redirects=True) as c:
         for key, (_, queries) in TARGETS.items():
+            if only and key not in only:
+                continue
             seen, found = set(used), []
             for q in queries:
                 for hit in search(c, q):
@@ -110,7 +121,8 @@ async def apply(picks: dict[str, int]) -> None:
                 await storage.upload(path, processed.data, processed.content_type)
                 try:
                     async with sessions() as s, unit_of_work(s):
-                        await image_repo.insert(s, auction_id=aid, storage_path=path, alt_text=title, is_primary=True,
+                        alt = f"Illustrative photo (not the listed item): {title}" if key in ILLUSTRATIVE else title
+                        await image_repo.insert(s, auction_id=aid, storage_path=path, alt_text=alt[:300], is_primary=True,
                                                 width=processed.width, height=processed.height,
                                                 size_bytes=len(processed.data), content_type=processed.content_type)
                         await audit.record(s, actor_id=None, action="catalog.sample_photo_added", entity_type="auction",
@@ -119,7 +131,7 @@ async def apply(picks: dict[str, int]) -> None:
                 except BaseException:
                     await storage.delete([path])
                     raise
-                manifest[key] = [{**img, "listing": title}]
+                manifest[key] = [{**img, "listing": title, "illustrative": key in ILLUSTRATIVE}]
                 print(f"attached {key}: {img['file'][:60]} ({img['license']})")
         MANIFEST.write_text(json.dumps(manifest, indent=1, ensure_ascii=False), encoding="utf-8")
     finally:
@@ -131,7 +143,7 @@ async def apply(picks: dict[str, int]) -> None:
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")  # titles/authors may be non-ASCII (Windows console)
     if sys.argv[1:2] == ["candidates"]:
-        find_candidates()
+        find_candidates(sys.argv[2:])
     elif sys.argv[1:2] == ["apply"]:
         asyncio.run(apply({k: int(v) for k, v in (a.split("=") for a in sys.argv[2:])}))
     else:
