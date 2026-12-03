@@ -60,6 +60,7 @@ class AuctionAdmin(AuctionPublic):
     created_by: UUID
     updated_at: datetime
     version: int
+    is_demo: bool = Field(default=False, description="Demonstration catalogue listing (admin-only flag)")
     bid_count: int  # type: ignore[assignment]  # admins always see the count (never amounts)
 
 

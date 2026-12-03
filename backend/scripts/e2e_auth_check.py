@@ -181,8 +181,11 @@ async def main() -> int:
             check(r.status_code == 200 and r.json()["role"] == "admin", f"GET /me -> {r.status_code}, role=admin")
             r = await client.get(f"{API}/admin/auctions", headers=h(admin))
             items = r.json().get("items", []) if r.status_code == 200 else []
-            check(r.status_code == 200 and len(items) == total, f"GET /admin/auctions -> {r.status_code}, {len(items)} of {total}")
-            check(any(a["status"] == "draft" for a in items), "admin sees the draft auction")
+            api_total = r.json().get("total") if r.status_code == 200 else None
+            check(r.status_code == 200 and api_total == total, f"GET /admin/auctions -> {r.status_code}, total {api_total} of {total} (paged)")
+            r = await client.get(f"{API}/admin/auctions", params={"status": "draft", "limit": 100}, headers=h(admin))
+            drafts = r.json().get("items", []) if r.status_code == 200 else []
+            check(any(a["id"] == str(draft_id) for a in drafts), "admin sees the draft auction")
             check(all("reserve_price" in a for a in items), "admin sees reserve prices")
             r = await client.post(f"{API}/admin/auctions", headers=h(admin), json={"title": "x"})
             check(r.status_code == 422, f"POST /admin/auctions invalid payload -> {r.status_code} (validated, nothing created)")

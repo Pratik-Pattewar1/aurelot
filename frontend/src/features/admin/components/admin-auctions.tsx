@@ -106,7 +106,13 @@ export function AdminAuctions() {
                         <Link href={`/admin/auctions/${a.id}`} className="font-medium after:absolute after:inset-0 focus-visible:outline-none">
                           {a.title}
                         </Link>
-                        <p className="text-xs text-muted-foreground">{a.category}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {a.category}
+                          {a.is_demo && (
+                            <span className="ml-2 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide"
+                                  title="Demonstration catalogue listing (seed_catalog.py)">Demo</span>
+                          )}
+                        </p>
                       </div>
                     </div>
                   </td>

@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { EmptyState, ErrorState } from "@/components/query-state";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AuctionStatus } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
@@ -21,7 +22,9 @@ const FILTERS: { label: string; value?: AuctionStatus }[] = [
 
 export function Marketplace() {
   const [status, setStatus] = useState<AuctionStatus | undefined>();
-  const { data, error, isPending, refetch, isFetching } = useAuctions(status);
+  const { data, error, isPending, refetch, isFetching, isFetchingNextPage, hasNextPage, fetchNextPage } = useAuctions(status);
+  const items = data?.pages.flatMap((p) => p.items) ?? [];
+  const total = data?.pages[0]?.total ?? 0;
   const [searching, setSearching] = useState(false);
   const qc = useQueryClient();
 
@@ -49,7 +52,7 @@ export function Marketplace() {
         </div>
         {data && (
           <p className="text-sm text-muted-foreground" aria-live="polite">
-            {isFetching ? "Refreshing…" : `${data.total} ${data.total === 1 ? "auction" : "auctions"}`}
+            {isFetching && !isFetchingNextPage ? "Refreshing…" : `${total} ${total === 1 ? "auction" : "auctions"}`}
           </p>
         )}
       </div>
@@ -69,17 +72,27 @@ export function Marketplace() {
         </div>
       ) : error ? (
         <ErrorState error={error} onRetry={() => refetch()} />
-      ) : data.items.length === 0 ? (
+      ) : items.length === 0 ? (
         <EmptyState
           title="No auctions here yet"
           description="When an administrator publishes an auction it will appear in this marketplace."
         />
       ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {data.items.map((auction) => (
-            <AuctionCard key={auction.id} auction={auction} />
-          ))}
-        </div>
+        <>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((auction) => (
+              <AuctionCard key={auction.id} auction={auction} />
+            ))}
+          </div>
+          <div className="grid justify-items-center gap-2">
+            <p className="text-xs text-muted-foreground">Showing {items.length} of {total}</p>
+            {hasNextPage && (
+              <Button variant="outline" onClick={() => void fetchNextPage()} disabled={isFetchingNextPage}>
+                {isFetchingNextPage ? "Loading…" : "Load more auctions"}
+              </Button>
+            )}
+          </div>
+        </>
       )}
       </>
       )}

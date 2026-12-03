@@ -77,6 +77,21 @@ async def test_authenticated_sees_no_drafts_and_no_reserve_price():
         await conn.close()
 
 
+@pytest.mark.parametrize("role", ["anon", "authenticated"])
+async def test_demo_catalog_marker_is_not_readable_by_clients(role):
+    """Migration 014 adds auctions.catalog_key without a grant: browser roles cannot read it."""
+    conn = await _connect()
+    tx = conn.transaction()
+    await tx.start()
+    try:
+        await _as_role(conn, role, str(uuid.uuid4()))
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await conn.fetch("select catalog_key from public.auctions limit 1")
+    finally:
+        await tx.rollback()
+        await conn.close()
+
+
 async def test_user_cannot_promote_self_to_admin():
     conn = await _connect()
     tx = conn.transaction()

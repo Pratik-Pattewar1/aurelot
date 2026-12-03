@@ -32,7 +32,10 @@ export function editableFields(status: AuctionStatus | "new"): Set<Field> {
   return new Set();
 }
 
-const CATEGORIES = ["Art", "Books", "Cameras", "Collectibles", "Electronics", "Fashion", "Furniture", "Jewellery", "Textiles", "Watches"];
+const CATEGORIES = [
+  "Antiques", "Art", "Books", "Cameras", "Collectibles", "Electronics", "Fashion", "Furniture", "Handcrafted",
+  "Home Decor", "Jewellery", "Musical Instruments", "Sports", "Tech Accessories", "Textiles", "Vintage", "Watches",
+];
 const CONDITIONS = ["New", "Used - Excellent", "Used - Good", "Used - Fair", "Restored", "For parts"];
 
 interface FormState {

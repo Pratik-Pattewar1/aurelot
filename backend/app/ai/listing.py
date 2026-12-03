@@ -18,8 +18,9 @@ from pydantic import BaseModel, Field
 from app.ai.gemini import AIUnavailable, GeminiService
 from app.core.errors import AppError
 
-CATEGORIES = ("Art", "Books", "Cameras", "Collectibles", "Electronics", "Fashion", "Furniture",
-              "Jewellery", "Textiles", "Watches", "Other")
+CATEGORIES = ("Antiques", "Art", "Books", "Cameras", "Collectibles", "Electronics", "Fashion", "Furniture",
+              "Handcrafted", "Home Decor", "Jewellery", "Musical Instruments", "Sports", "Tech Accessories",
+              "Textiles", "Vintage", "Watches", "Other")
 CONDITIONS = ("New", "Used - Excellent", "Used - Good", "Used - Fair", "Restored", "For parts", "Unknown")
 Confidence = Literal["high", "medium", "low"]
 

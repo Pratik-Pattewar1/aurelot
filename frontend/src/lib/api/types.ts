@@ -45,6 +45,8 @@ export interface AuctionPublicDetail extends AuctionPublic {
 
 export interface AuctionAdmin extends AuctionPublic {
   reserve_price: number | null;
+  /** Demonstration catalogue listing (admin-only flag). */
+  is_demo?: boolean;
   show_bid_count: boolean;
   created_by: string;
   updated_at: string;

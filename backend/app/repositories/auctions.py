@@ -37,6 +37,7 @@ _ADMIN_COLUMNS = f"""
     a.starting_price, a.reserve_price, a.currency, a.start_time, a.end_time,
     a.status::text as status, a.show_bid_count, a.created_by,
     a.created_at, a.updated_at, a.version, a.cancel_reason,
+    (a.catalog_key is not null) as is_demo,
     (select count(*) from public.bids b where b.auction_id = a.id) as bid_count,
     {_PRIMARY_IMAGE}
 """
