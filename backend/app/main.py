@@ -18,6 +18,9 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routers import admin, ai, auctions, bids, health, me, owner, search, telemetry
 from app.ai.gemini import GeminiService
+from app.ai.groq import GroqService
+from app.ai.router import AIRouter
+from app.services.accounts import AuthAdmin
 from app.ai.listing import RateLimiter
 from app.ai.search import Embedder
 from app.core.bid_crypto import BidCipher, parse_keyring
@@ -59,15 +62,19 @@ def create_app(
         app.state.token_verifier = token_verifier or SupabaseTokenVerifier(settings)
         app.state.storage = StorageClient(settings)
         app.state.bid_cipher = build_bid_cipher(settings)
-        app.state.ai = GeminiService(settings, app.state.session_factory)
+        app.state.ai = AIRouter(settings, GeminiService(settings, app.state.session_factory),
+                                GroqService(settings, app.state.session_factory), app.state.session_factory)
+        app.state.auth_admin = AuthAdmin(settings)
         app.state.ai_rate_limiter = RateLimiter(limit=12, per_seconds=60)
         app.state.telemetry_rate_limiter = RateLimiter(  # public endpoint: per client IP
             limit=120, per_seconds=60, message="Too many requests.", code="telemetry_rate_limited")
         app.state.search_rate_limiter = RateLimiter(  # public endpoint: per client IP
             limit=40, per_seconds=60, message="Too many searches. Please wait a minute.", code="search_rate_limited")
         app.state.embedder = Embedder(Path(settings.embeddings_cache_dir), enabled=settings.embeddings_enabled)
-        if not app.state.ai.configured:
-            logging.getLogger("app").warning("GEMINI_API_KEY not set: AI features use deterministic fallbacks")
+        if not app.state.ai.gemini.configured:
+            logging.getLogger("app").warning("GEMINI_API_KEY not set: Gemini is skipped")
+        if not app.state.ai.groq.configured:
+            logging.getLogger("app").warning("GROQ_API_KEY not set: GroqCloud fallback is skipped")
         if app.state.bid_cipher is None:
             logging.getLogger("app").warning("BID_ENCRYPTION_KEYS not set: bidding and reveal are disabled")
         if not app.state.storage.configured:

@@ -69,6 +69,22 @@ class Settings(BaseSettings):
     ai_breaker_failures: int = 3          # consecutive failures that open the circuit
     ai_breaker_cooldown_seconds: int = 120
 
+    # --- AI secondary provider: GroqCloud (OpenAI-compatible API; NOT xAI Grok) ---
+    groq_api_key: SecretStr | None = None
+    groq_text_model: str = "openai/gpt-oss-20b"     # verified: strict JSON-schema output
+    groq_vision_model: str = "qwen/qwen3.8-27b"     # verified: image input + strict JSON-schema output
+    # Free-usage protection (zero paid usage). Requests per day the app may send to each
+    # provider; when reached the provider is skipped (template fallback). Unset = only the
+    # provider's own 429 stops us; the Owner can also set a limit from the dashboard.
+    gemini_daily_request_limit: int | None = None
+    groq_daily_request_limit: int | None = None
+
+    # --- Client IP behind a reverse proxy (e.g. Render: 1). 0 = use the socket peer. ---
+    trusted_proxy_hops: int = 0
+    # --- Approximate registration location from IP (city/region/country only) ---
+    geoip_enabled: bool = True
+    geoip_url: str = "https://ipapi.co/{ip}/json/"
+
     # --- Local semantic search (fastembed, no external API) ---
     embeddings_enabled: bool = True
     embeddings_cache_dir: str = str(BACKEND_DIR / ".cache" / "fastembed")
@@ -97,7 +113,8 @@ class Settings(BaseSettings):
             raise ValueError("SUPABASE_SECRET_KEY must be a secret key, not the publishable key")
         return value
 
-    @field_validator("supabase_jwt_secret", "supabase_secret_key", "bid_encryption_keys", "gemini_api_key", mode="before")
+    @field_validator("supabase_jwt_secret", "supabase_secret_key", "bid_encryption_keys", "gemini_api_key",
+                     "groq_api_key", "gemini_daily_request_limit", "groq_daily_request_limit", mode="before")
     @classmethod
     def _empty_secret_is_none(cls, value: object) -> object:
         return None if value in ("", None) else value

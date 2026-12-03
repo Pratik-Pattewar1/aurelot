@@ -142,14 +142,20 @@ async def overview(session: AsyncSession, ai: GeminiService | None, days: int, i
         where status in ('rate_limited', 'quota_exhausted') order by occurred_at desc limit 10""")
 
     now = datetime.now(UTC)
-    breakers = ai.breakers.snapshot() if ai else {}
+    def model_rows(svc, chain):
+        snap = svc.breakers.snapshot() if svc else {}
+        return [{"model": m, "position": i + 1, "state": snap.get(m, "closed"),
+                 "price": (lambda pr: None if pr is None else {"input_per_m": pr.input_per_m, "output_per_m": pr.output_per_m})(
+                     usage.price_for(m, now.date()))} for i, m in enumerate(chain)]
+
+    gem = getattr(ai, "gemini", ai)
+    groq = getattr(ai, "groq", None)
     providers = [
-        {"provider": "gemini", "role": "primary", "configured": bool(ai and ai.configured),
-         "models": [{"model": m, "position": i + 1, "state": breakers.get(m, "closed"),
-                     "price": (lambda pr: None if pr is None else {"input_per_m": pr.input_per_m, "output_per_m": pr.output_per_m})(
-                         usage.price_for(m, now.date()))} for i, m in enumerate(ai.chain if ai else ())]},
-        {"provider": "groq", "role": "secondary", "configured": False,
-         "note": "Planned for the final AI phase; not integrated yet."},
+        {"provider": "gemini", "label": "Google Gemini", "role": "primary", "configured": bool(gem and gem.configured),
+         "models": model_rows(gem, gem.chain if gem else ())},
+        {"provider": "groq", "label": "GroqCloud", "role": "secondary", "configured": bool(groq and groq.configured),
+         "models": model_rows(groq, groq.chain) if groq else [],
+         "note": "Image tasks use the vision model, text tasks the text model; both verified for strict JSON output."},
     ]
     return {
         "generated_at": now, "range_days": days, "include_demo": include_demo, "timezone": IST,
@@ -164,9 +170,13 @@ async def overview(session: AsyncSession, ai: GeminiService | None, days: int, i
                               "Winning bid value is what winners pledged to pay, not money received."},
         "ai": {
             "providers": providers, "usage": models, "throttle_events": throttle_events,
-            "pricing": {"basis": "Estimated at official Standard (paid-tier) list prices; free-tier usage is not billed. "
-                                 "The actual bill is only available in Google Cloud Billing.",
-                        "source": usage.PRICING_SOURCE, "checked": usage.PRICING_CHECKED},
+            "pricing": {"basis": "List-price equivalent in USD: what this usage WOULD cost at Google's official Standard "
+                                 "(paid-tier) prices. It is not a bill: free-tier usage is not charged. GroqCloud list "
+                                 "prices are not verified here, so GroqCloud shows no estimate.",
+                        "currency": "USD", "source": usage.PRICING_SOURCE, "checked": usage.PRICING_CHECKED,
+                        "billed_amount": None,
+                        "billed_note": "Billing data unavailable: neither provider exposes billing through the API keys "
+                                       "used by this app. Check Google AI Studio / Cloud Billing and the GroqCloud console."},
             "rate_limits": {"limits": None,
                             "limits_note": "Per-project limits depend on the account tier and are not exposed by the "
                                            "Gemini API; see AI Studio's usage page.",

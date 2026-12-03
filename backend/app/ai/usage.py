@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 logger = logging.getLogger(__name__)
 
 STATUSES = {"ok", "cache_hit", "rate_limited", "quota_exhausted", "timeout", "upstream_error",
-            "invalid_response", "rejected"}
+            "invalid_response", "rejected", "budget_blocked"}
 
 PRICING_SOURCE = "https://ai.google.dev/gemini-api/docs/pricing"
 PRICING_CHECKED = "2026-12-03"
@@ -70,6 +70,11 @@ class UsageEvent:
     latency_ms: int | None = None
     retry_after_s: int | None = None
     quota_id: str | None = None
+    rl_limit_requests: int | None = None
+    rl_remaining_requests: int | None = None
+    rl_reset_requests: str | None = None
+    rl_limit_tokens: int | None = None
+    rl_remaining_tokens: int | None = None
 
 
 def from_usage_metadata(meta) -> dict:
@@ -105,10 +110,15 @@ async def record(sessions: async_sessionmaker[AsyncSession] | None, event: Usage
         async with sessions() as s:
             await s.execute(text(
                 """insert into public.ai_usage (provider, model, task, status, input_tokens, output_tokens,
-                                                thinking_tokens, total_tokens, latency_ms, retry_after_s, quota_id)
+                                                thinking_tokens, total_tokens, latency_ms, retry_after_s, quota_id,
+                                                rl_limit_requests, rl_remaining_requests, rl_reset_requests,
+                                                rl_limit_tokens, rl_remaining_tokens)
                    values (:provider, :model, :task, :status, :input_tokens, :output_tokens,
-                           :thinking_tokens, :total_tokens, :latency_ms, :retry_after_s, :quota_id)"""),
-                {**event.__dict__, "model": event.model[:80], "task": event.task[:80]})
+                           :thinking_tokens, :total_tokens, :latency_ms, :retry_after_s, :quota_id,
+                           :rl_limit_requests, :rl_remaining_requests, :rl_reset_requests,
+                           :rl_limit_tokens, :rl_remaining_tokens)"""),
+                {**event.__dict__, "model": event.model[:80], "task": event.task[:80],
+                 "rl_reset_requests": (event.rl_reset_requests or None) and event.rl_reset_requests[:40]})
             await s.commit()
     except Exception:
         logger.warning("AI usage record failed (continuing)")
