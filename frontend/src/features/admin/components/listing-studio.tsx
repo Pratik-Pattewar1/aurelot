@@ -36,6 +36,7 @@ const REASONS: Record<string, string> = {
   timeout: "the AI service timed out",
   upstream_error: "the AI service is unavailable",
   invalid_response: "the AI returned an unusable answer",
+  budget_limit: "today's free AI allowance has been used (no paid requests are made)",
 };
 
 const CONFIDENCE_STYLE = {

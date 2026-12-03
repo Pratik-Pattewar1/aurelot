@@ -3,13 +3,14 @@
 import { LogOut, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { Brand } from "@/components/brand";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/features/auth/hooks/use-me";
+import { ApiError } from "@/lib/api/client";
 import { isAdminRole } from "@/lib/api/types";
 import { NotificationBell } from "@/features/bidding/components/notification-bell";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -18,11 +19,19 @@ import { cn } from "@/lib/utils";
 export function AppHeader() {
   const pathname = usePathname();
   const router = useRouter();
-  const { data: me, isPending } = useMe();
+  const { data: me, isPending, error: meError } = useMe();
   const [signingOut, setSigningOut] = useState(false);
+
+  // An account suspended while signed in: every API call is refused by FastAPI, so end the session here too.
+  useEffect(() => {
+    if (meError instanceof ApiError && meError.code === "account_suspended") {
+      void getSupabaseBrowserClient().auth.signOut().then(() => router.replace("/login?error=suspended"));
+    }
+  }, [meError, router]);
 
   const links = [
     { href: "/marketplace", label: "Marketplace" },
+    ...(me ? [{ href: "/account", label: "Account" }] : []),
     ...(isAdminRole(me?.role)
       ? [{ href: "/admin", label: "Admin" }, { href: "/admin/analytics", label: "Analytics" }, { href: "/admin/integrity", label: "Integrity" }]
       : []),

@@ -29,6 +29,12 @@ export function describeNotification(n: AppNotification): string {
       return n.payload.outcome === "reserve_not_met"
         ? `"${title}" closed without a sale (reserve not met)`
         : `"${title}" has closed. See the results`;
+    case "ai.quota_threshold": {
+      const provider = n.payload.provider === "groq" ? "GroqCloud" : "Gemini";
+      return Number(n.payload.threshold) >= 100
+        ? `${provider} has reached its daily request limit (${n.payload.used}/${n.payload.limit}); AI uses fallbacks until it resets`
+        : `${provider} has used ${n.payload.threshold}% of its daily request limit (${n.payload.used}/${n.payload.limit})`;
+    }
     default:
       return `Update on "${title}"`;
   }

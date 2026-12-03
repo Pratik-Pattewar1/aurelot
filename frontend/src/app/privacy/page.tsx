@@ -1,0 +1,38 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+
+export const metadata: Metadata = { title: "Privacy notice" };
+
+export default function PrivacyPage() {
+  return (
+    <main className="mx-auto grid max-w-2xl gap-6 px-4 py-12 text-sm leading-relaxed">
+      <h1 className="font-heading text-4xl tracking-tight">Privacy notice</h1>
+      <section className="grid gap-2">
+        <h2 className="font-heading text-xl">Account data</h2>
+        <p>We store your name, email address, account type (User or Admin), registration time and last sign-in time to run your account.</p>
+      </section>
+      <section className="grid gap-2">
+        <h2 className="font-heading text-xl">Sign-up IP address and approximate location</h2>
+        <p>
+          When you create an account, our server records the IP address it observes for your first request and looks up an
+          approximate city, region and country from it using the third-party service ipapi.co. We never request GPS location
+          or a street address. If the lookup fails, no location is recorded. This information is visible only to the platform
+          owner and is used for security, fraud prevention and aggregate statistics. It is kept for as long as your account
+          exists and is deleted with it.
+        </p>
+      </section>
+      <section className="grid gap-2">
+        <h2 className="font-heading text-xl">Browsing statistics</h2>
+        <p>
+          We count page views with a random identifier stored in your browser. It is not linked to your account, and no IP
+          address is stored for page views. If your browser sends Do-Not-Track or Global Privacy Control, nothing is recorded.
+        </p>
+      </section>
+      <section className="grid gap-2">
+        <h2 className="font-heading text-xl">Sealed bids</h2>
+        <p>Bids are encrypted and remain confidential, even from administrators and the owner, until an auction closes.</p>
+      </section>
+      <Link href="/marketplace" className="underline underline-offset-2">Back to the marketplace</Link>
+    </main>
+  );
+}

@@ -10,6 +10,9 @@ import { authedApi } from "@/lib/api/browser";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+import { AccountDirectory } from "./accounts";
+import { AdminActivity, AuditLog, QuotaMonitor, RegistrationStats } from "./sections";
+
 interface Overview {
   range_days: number; include_demo: boolean; timezone: string; generated_at: string;
   traffic: {
@@ -41,7 +44,7 @@ interface Overview {
       avg_latency_ms: number | null; estimated_cost_usd: number | null;
     }[];
     throttle_events: { occurred_at: string; model: string; status: string; retry_after_s: number | null; quota_id: string | null }[];
-    pricing: { basis: string; source: string; checked: string };
+    pricing: { basis: string; source: string; checked: string; currency: string; billed_note: string };
     rate_limits: { limits_note: string; daily_reset_at: string; daily_reset_rule: string; source: string };
   };
 }
@@ -53,7 +56,26 @@ const STATE: Record<string, { label: string; cls: string }> = {
   disabled: { label: "Unavailable to this key", cls: "text-destructive" },
 };
 
+const SECTIONS = [
+  { id: "overview", label: "Platform Overview" }, { id: "traffic", label: "Traffic and Visitors" },
+  { id: "users", label: "Registered Users" }, { id: "admins", label: "Registered Admins" },
+  { id: "auctions", label: "Auction Activity" }, { id: "admin-activity", label: "Admin Activity" },
+  { id: "ai", label: "AI Providers and Usage" }, { id: "quotas", label: "API Quota Monitoring" },
+  { id: "suspensions", label: "Account Suspension" }, { id: "audit", label: "Activity and Audit Logs" },
+] as const;
+type SectionId = (typeof SECTIONS)[number]["id"];
+
+function SectionCard({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-4 rounded-2xl bg-card p-6 ring-1 ring-foreground/10">
+      <div><h2 className="font-heading text-2xl">{title}</h2>{note && <p className="text-sm text-muted-foreground">{note}</p>}</div>
+      {children}
+    </section>
+  );
+}
+
 export function OwnerDashboard() {
+  const [section, setSection] = useState<SectionId>("overview");
   const [days, setDays] = useState(30);
   const [demo, setDemo] = useState(false);
   const { data, error, isPending, refetch, isFetching } = useQuery({
@@ -80,16 +102,40 @@ export function OwnerDashboard() {
         </label>
       </div>
 
-      {isPending ? <Skeleton className="h-96 rounded-2xl" /> : error ? <ErrorState error={error} onRetry={() => refetch()} /> : (
+      <nav aria-label="Owner dashboard sections" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+        {SECTIONS.map((s) => (
+          <button key={s.id} type="button" aria-current={section === s.id ? "page" : undefined} onClick={() => setSection(s.id)}
+                  className={cn("whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground ring-1 ring-foreground/10",
+                                section === s.id && "bg-primary text-primary-foreground ring-primary")}>
+            {s.label}
+          </button>
+        ))}
+      </nav>
+
+      {section === "users" ? <SectionCard title="Registered Users" note="Owner-only directory. Registration IP and approximate location are never visible to other roles."><AccountDirectory role="bidder" /></SectionCard>
+      : section === "admins" ? <SectionCard title="Registered Admins" note="Every admin manages only their own auctions."><AccountDirectory role="admin" /></SectionCard>
+      : section === "admin-activity" ? <SectionCard title="Admin Activity" note="Auction counts per administrator (including the Owner's own listings)."><AdminActivity /></SectionCard>
+      : section === "quotas" ? <SectionCard title="API Quota Monitoring" note="Percentages appear only when a real daily limit is known. Updates every minute."><QuotaMonitor /></SectionCard>
+      : section === "suspensions" ? (
+        <SectionCard title="Account Suspension Management" note="Suspended accounts are signed out, blocked from signing in and refused by every protected API. Find accounts to suspend under Registered Users / Registered Admins.">
+          <h3 className="font-medium">Suspended users</h3><AccountDirectory role="bidder" onlySuspended />
+          <h3 className="font-medium">Suspended admins</h3><AccountDirectory role="admin" onlySuspended />
+        </SectionCard>)
+      : section === "audit" ? <SectionCard title="Platform Activity and Audit Logs" note="Read-only view of the tamper-evident audit chain."><AuditLog /></SectionCard>
+      : isPending ? <Skeleton className="h-96 rounded-2xl" /> : error ? <ErrorState error={error} onRetry={() => refetch()} /> : (
         <>
+          {section === "overview" && <>
           <dl className="grid grid-cols-2 gap-3 md:grid-cols-4" aria-busy={isFetching}>
             <Tile label="Unique visitors" value={n(data.traffic.visitors)} sub={`${n(data.traffic.views)} page views · ${days} days`} />
             <Tile label="Registered users" value={n(data.users.total)} sub={`${n(data.users.new_in_range)} new · ${days} days`} />
             <Tile label="Active users" value={n(data.users.active_30d)} sub={`${n(data.users.active_7d)} signed in this week`} />
             <Tile label="Live auctions" value={n(data.auctions.live)} sub={`${n(data.auctions.upcoming)} upcoming · ${n(data.auctions.completed)} completed`} />
           </dl>
+          <RegistrationStats />
+          </>}
 
           <div className="grid gap-6 lg:grid-cols-2">
+            {section === "traffic" && <>
             <Card title="Traffic" note={`Daily page views (${data.timezone}). ${data.traffic.tracking}`}>
               <Columns data={data.traffic.daily.map((d) => ({ label: d.day, value: d.views, extra: `${d.visitors} unique` }))} unit="views" />
             </Card>
@@ -98,6 +144,8 @@ export function OwnerDashboard() {
               <Columns data={data.traffic.hourly.map((h) => ({ label: hour(h.hour), value: h.views, extra: `${h.bid_events} bid events` }))}
                        unit="views" highlight={data.traffic.peak_hour ?? undefined} dates={false} />
             </Card>
+            </>}
+            {section === "overview" && <>
             <Card title="Registrations" note="New accounts per day in the selected range.">
               <Columns data={data.users.daily.map((d) => ({ label: d.day, value: d.registrations }))} unit="registrations" />
               <details className="text-xs">
@@ -113,6 +161,8 @@ export function OwnerDashboard() {
                 { label: "Owners", value: data.users.owners },
               ]} />
             </Card>
+            </>}
+            {section === "auctions" && <>
             <Card title="Auctions" note={data.include_demo ? `Includes ${data.auctions.demo_listings} demonstration listings.` : "Real auctions only (demonstration listings excluded)."}>
               <Bars rows={[
                 { label: "Live", value: data.auctions.live }, { label: "Upcoming", value: data.auctions.upcoming },
@@ -132,6 +182,8 @@ export function OwnerDashboard() {
                 <Tile label="Platform revenue" value="Unavailable" sub={data.revenue.reason} />
               </dl>
             </Card>
+            </>}
+            {section === "traffic" && <>
             <Card title="Top pages" note="Normalised routes; ids are never stored.">
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-muted-foreground"><tr><th className="py-1 font-medium">Route</th><th className="py-1 text-right font-medium">Views</th><th className="py-1 text-right font-medium">Visitors</th></tr></thead>
@@ -144,9 +196,10 @@ export function OwnerDashboard() {
                 <p className="text-xs text-muted-foreground">External referrers: {data.traffic.referrers.map((r) => `${r.referrer} (${r.views})`).join(", ")}</p>
               )}
             </Card>
+            </>}
           </div>
 
-          <AiSection ai={data.ai} days={days} />
+          {section === "ai" && <AiSection ai={data.ai} days={days} />}
           <p className="text-xs text-muted-foreground">Updated {formatDateTime(data.generated_at)} · refreshes every minute.</p>
         </>
       )}
@@ -186,7 +239,7 @@ function AiSection({ ai, days }: { ai: Overview["ai"]; days: number }) {
         <table className="w-full min-w-[720px] text-sm">
           <caption className="sr-only">AI usage per provider and model, last {days} days</caption>
           <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
-            <tr>{["Provider / model", "Requests", "Errors", "Throttled", "Cache hits", "Input tokens", "Output tokens", "Thinking", "Avg latency", "Est. cost"].map((h, i) =>
+            <tr>{["Provider / model", "Requests", "Errors", "Throttled", "Cache hits", "Input tokens", "Output tokens", "Thinking", "Avg latency", "List-price equiv."].map((h, i) =>
               <th key={h} scope="col" className={cn("px-3 py-2 font-medium", i > 0 && "text-right")}>{h}</th>)}</tr>
           </thead>
           <tbody className="divide-y">
@@ -210,10 +263,27 @@ function AiSection({ ai, days }: { ai: Overview["ai"]; days: number }) {
           </tbody>
         </table>
       </div>
+      <dl className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-0.5 rounded-xl bg-muted/40 p-3">
+          <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">List-price equivalent (estimate)</dt>
+          <dd className="font-heading text-2xl tabular-nums">${cost.toFixed(4)} <span className="text-sm">USD</span></dd>
+          <dd className="text-xs text-muted-foreground">Not a charge{unknown ? "; excludes models without a verified list price" : ""}</dd>
+        </div>
+        <div className="grid gap-0.5 rounded-xl bg-muted/40 p-3">
+          <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Actual billed amount</dt>
+          <dd className="font-heading text-2xl">Billing data unavailable</dd>
+          <dd className="text-xs text-muted-foreground">{ai.pricing.billed_note}</dd>
+        </div>
+        <div className="grid gap-0.5 rounded-xl bg-muted/40 p-3">
+          <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Free-quota usage and errors</dt>
+          <dd className="font-heading text-2xl tabular-nums">{ai.usage.reduce((s, u) => s + u.requests, 0)} requests</dd>
+          <dd className="text-xs text-muted-foreground">{ai.usage.reduce((s, u) => s + u.errors, 0)} provider/API errors · see API Quota Monitoring for limits</dd>
+        </div>
+      </dl>
       <p className="flex gap-2 text-xs text-muted-foreground">
         <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         <span>
-          Estimated total ${cost.toFixed(4)}{unknown ? " (excludes models without a verified list price)" : ""}. {ai.pricing.basis}{" "}
+          {ai.pricing.basis}{" "}
           Token counts are exactly as reported by the provider. <a href={ai.pricing.source} target="_blank" rel="noreferrer" className="underline underline-offset-2">Pricing source<ExternalLink className="ml-0.5 inline size-3" aria-hidden /></a>, checked {ai.pricing.checked}.
         </span>
       </p>

@@ -8,14 +8,19 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { AccountTypeTabs, destinationFor, type AccountType } from "@/features/auth/account-type";
 import { safeNextPath } from "@/features/auth/safe-next-path";
+import { ApiError } from "@/lib/api/client";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+
+const SUSPENDED = "This account has been suspended by the platform owner. Contact support if you think this is a mistake.";
 
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [tab, setTab] = useState<AccountType>("user");
 
   const callbackError = searchParams.get("error");
 
@@ -35,21 +40,34 @@ export function LoginForm() {
       setError(
         signInError.code === "email_not_confirmed"
           ? "Please confirm your email address first. Check your inbox for the link."
-          : "Incorrect email or password.",
+          : signInError.code === "user_banned"
+            ? SUSPENDED
+            : "Incorrect email or password.",
       );
       return;
     }
 
-    router.replace(safeNextPath(searchParams.get("next")));
-    router.refresh();
+    try {
+      // The role is verified by FastAPI; the selected tab never grants anything.
+      const { path } = await destinationFor(safeNextPath(searchParams.get("next")), searchParams.has("next"));
+      router.replace(path);
+      router.refresh();
+    } catch (e) {
+      await getSupabaseBrowserClient().auth.signOut();
+      setPending(false);
+      setError(e instanceof ApiError && e.code === "account_suspended" ? SUSPENDED : "Could not load your account. Please try again.");
+    }
   }
+
+  const registerHref = `/register?type=${tab}${searchParams.get("next") ? `&next=${encodeURIComponent(safeNextPath(searchParams.get("next")))}` : ""}`;
 
   return (
     <form onSubmit={onSubmit} className="grid gap-5" noValidate={false}>
+      <AccountTypeTabs value={tab} onChange={setTab} />
       {(error || callbackError) && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>
-            {error ?? "That sign-in link is invalid or has expired. Please sign in again."}
+            {error ?? (callbackError === "suspended" ? SUSPENDED : "That sign-in link is invalid or has expired. Please sign in again.")}
           </AlertDescription>
         </Alert>
       )}
@@ -72,13 +90,13 @@ export function LoginForm() {
       </div>
 
       <Button type="submit" size="lg" className="h-10" disabled={pending}>
-        {pending ? "Signing in…" : "Sign in"}
+        {pending ? "Signing in…" : tab === "admin" ? "Sign in as Admin" : "Sign in"}
       </Button>
 
       <p className="text-center text-sm text-muted-foreground">
         New here?{" "}
-        <Link href={searchParams.get("next") ? `/register?next=${encodeURIComponent(safeNextPath(searchParams.get("next")))}` : "/register"} className="font-medium text-foreground underline-offset-4 hover:underline">
-          Create an account
+        <Link href={registerHref} className="font-medium text-foreground underline-offset-4 hover:underline">
+          {tab === "admin" ? "Create an admin account" : "Create an account"}
         </Link>
       </p>
     </form>
