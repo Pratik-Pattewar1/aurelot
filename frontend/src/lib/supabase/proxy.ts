@@ -5,7 +5,7 @@ import { safeNextPath } from "@/features/auth/safe-next-path";
 import { env } from "@/lib/env";
 
 // /marketplace is PUBLIC. Opening an auction (details, bidding) or admin requires sign-in.
-const PROTECTED_PREFIXES = ["/auctions", "/admin"];
+const PROTECTED_PREFIXES = ["/auctions", "/admin", "/owner"];
 const GUEST_ONLY_PREFIXES = ["/login", "/register"];
 
 const matches = (path: string, prefixes: string[]) =>

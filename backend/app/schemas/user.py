@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-Role = Literal["bidder", "admin"]
+Role = Literal["bidder", "admin", "owner"]
 
 
 class UserProfile(BaseModel):

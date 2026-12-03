@@ -45,7 +45,12 @@ class CurrentUser:
 
     @property
     def is_admin(self) -> bool:
-        return self.role == "admin"
+        """Owners hold every administrator capability (but never see sealed bids before closure)."""
+        return self.role in ("admin", "owner")
+
+    @property
+    def is_owner(self) -> bool:
+        return self.role == "owner"
 
 
 def get_token_claims(
@@ -96,3 +101,12 @@ def require_admin(user: CurrentUserDep) -> CurrentUser:
 
 
 AdminDep = Annotated[CurrentUser, Depends(require_admin)]
+
+
+def require_owner(user: CurrentUserDep) -> CurrentUser:
+    if not user.is_owner:
+        raise PermissionDeniedError("Owner access required")
+    return user
+
+
+OwnerDep = Annotated[CurrentUser, Depends(require_owner)]

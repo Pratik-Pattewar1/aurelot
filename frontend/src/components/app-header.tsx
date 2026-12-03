@@ -10,6 +10,7 @@ import { Brand } from "@/components/brand";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/features/auth/hooks/use-me";
+import { isAdminRole } from "@/lib/api/types";
 import { NotificationBell } from "@/features/bidding/components/notification-bell";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -22,9 +23,10 @@ export function AppHeader() {
 
   const links = [
     { href: "/marketplace", label: "Marketplace" },
-    ...(me?.role === "admin"
+    ...(isAdminRole(me?.role)
       ? [{ href: "/admin", label: "Admin" }, { href: "/admin/analytics", label: "Analytics" }, { href: "/admin/integrity", label: "Integrity" }]
       : []),
+    ...(me?.role === "owner" ? [{ href: "/owner", label: "Owner" }] : []),
   ];
 
   async function signOut() {
@@ -69,9 +71,9 @@ export function AppHeader() {
           ) : me ? (
             <div className="hidden items-center gap-2 text-sm sm:flex">
               <span className="max-w-40 truncate font-medium">{me.full_name || me.email}</span>
-              {me.role === "admin" && (
+              {isAdminRole(me.role) && (
                 <span className="inline-flex items-center gap-1 rounded-full bg-brass/15 px-2 py-0.5 text-xs font-medium text-brass-foreground dark:text-brass">
-                  <ShieldCheck className="size-3" aria-hidden /> Admin
+                  <ShieldCheck className="size-3" aria-hidden /> {me.role === "owner" ? "Owner" : "Admin"}
                 </span>
               )}
             </div>

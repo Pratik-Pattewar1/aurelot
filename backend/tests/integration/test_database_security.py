@@ -35,7 +35,7 @@ async def _as_role(conn: asyncpg.Connection, role: str, user_id: str | None = No
 
 
 @pytest.mark.parametrize("role", ["anon", "authenticated"])
-@pytest.mark.parametrize("table", ["bids", "bid_events", "audit_logs"])
+@pytest.mark.parametrize("table", ["bids", "bid_events", "audit_logs", "page_views", "ai_usage"])
 async def test_confidential_tables_are_unreadable_by_clients(role, table):
     conn = await _connect()
     tx = conn.transaction()
@@ -92,14 +92,15 @@ async def test_demo_catalog_marker_is_not_readable_by_clients(role):
         await conn.close()
 
 
-async def test_user_cannot_promote_self_to_admin():
+@pytest.mark.parametrize("target", ["admin", "owner"])
+async def test_user_cannot_promote_self(target):
     conn = await _connect()
     tx = conn.transaction()
     await tx.start()
     try:
         await _as_role(conn, "authenticated", str(uuid.uuid4()))
         with pytest.raises(asyncpg.InsufficientPrivilegeError):
-            await conn.execute("update public.profiles set role = 'admin'")
+            await conn.execute(f"update public.profiles set role = '{target}'")
     finally:
         await tx.rollback()
         await conn.close()

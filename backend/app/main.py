@@ -16,7 +16,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routers import admin, ai, auctions, bids, health, me, search
+from app.api.routers import admin, ai, auctions, bids, health, me, owner, search, telemetry
 from app.ai.gemini import GeminiService
 from app.ai.listing import RateLimiter
 from app.ai.search import Embedder
@@ -61,6 +61,8 @@ def create_app(
         app.state.bid_cipher = build_bid_cipher(settings)
         app.state.ai = GeminiService(settings, app.state.session_factory)
         app.state.ai_rate_limiter = RateLimiter(limit=12, per_seconds=60)
+        app.state.telemetry_rate_limiter = RateLimiter(  # public endpoint: per client IP
+            limit=120, per_seconds=60, message="Too many requests.", code="telemetry_rate_limited")
         app.state.search_rate_limiter = RateLimiter(  # public endpoint: per client IP
             limit=40, per_seconds=60, message="Too many searches. Please wait a minute.", code="search_rate_limited")
         app.state.embedder = Embedder(Path(settings.embeddings_cache_dir), enabled=settings.embeddings_enabled)
@@ -125,7 +127,8 @@ def create_app(
 
     register_exception_handlers(app)
 
-    for router in (health.router, me.router, auctions.router, bids.router, admin.router, ai.router, search.router):
+    for router in (health.router, me.router, auctions.router, bids.router, admin.router, ai.router, search.router,
+                   owner.router, telemetry.router):
         app.include_router(router, prefix=API_PREFIX)
 
     return app

@@ -26,6 +26,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.ai import usage
 from app.core.config import Settings
 
 logger = logging.getLogger("app.ai")
@@ -160,6 +161,13 @@ class GeminiService:
         except Exception:
             logger.warning("AI cache write failed (continuing without cache)")
 
+    async def _log(self, ev: "usage.UsageEvent", status: str, started: float, response=None) -> None:
+        ev.status = status if status in usage.STATUSES else "upstream_error"
+        ev.latency_ms = int((time.perf_counter() - started) * 1000)
+        for k, v in usage.from_usage_metadata(getattr(response, "usage_metadata", None)).items():
+            setattr(ev, k, v)
+        await usage.record(self._sessions, ev)
+
     # ------------------------------------------------------------- generate --
     async def generate_json(
         self, *, task: str, schema: type[T], prompt: str,
@@ -168,6 +176,7 @@ class GeminiService:
     ) -> AIResult[T]:
         key = cache_key(task, schema, prompt, image)
         if use_cache and (hit := await self._cache_get(key, schema)):
+            await usage.record(self._sessions, usage.UsageEvent("cache", hit[1], task, "cache_hit", latency_ms=0))
             return AIResult(hit[0], hit[1], True, 0)
         if not self.configured:
             raise AIUnavailable("not_configured")
@@ -189,6 +198,8 @@ class GeminiService:
             if not self.breakers.get(model).available(now):
                 continue
             started = time.perf_counter()
+            response = None
+            ev = usage.UsageEvent("gemini", model, task, "ok")
             try:
                 response = await asyncio.wait_for(
                     self._client.aio.models.generate_content(model=model, contents=contents, config=config),
@@ -199,6 +210,7 @@ class GeminiService:
             except (asyncio.TimeoutError, TimeoutError):
                 self.breakers.failure(model, immediate=True)
                 last = AIUnavailable("timeout", f"{model} timed out")
+                await self._log(ev, "timeout", started)
                 continue
             except errors.APIError as exc:
                 code, status = getattr(exc, "code", 0), str(getattr(exc, "status", "") or "")
@@ -208,6 +220,7 @@ class GeminiService:
                     self.breakers.failure(model, immediate=True,
                                           cooldown=self.breakers.cooldown * (10 if quota else 1))
                     last = AIUnavailable("quota_exhausted" if quota else "rate_limited", f"{model}: {status}")
+                    ev.retry_after_s, ev.quota_id = usage.rate_limit_details(exc)
                 elif code in (404,) or (code == 400 and "model" in message.lower() and "not" in message.lower()):
                     self.breakers.disable(model)  # retired / unavailable to this key
                     last = AIUnavailable("upstream_error", f"{model} unavailable ({code})")
@@ -216,21 +229,26 @@ class GeminiService:
                     last = AIUnavailable("upstream_error", f"{model}: {code} {status}")
                 else:  # other 4xx: our request is at fault; trying other models won't help
                     logger.warning("Gemini rejected the request (%s %s)", code, status)
+                    await self._log(ev, "rejected", started)
                     raise AIUnavailable("upstream_error", f"request rejected ({code})") from None
                 logger.info("Gemini %s failed: %s", model, last.reason)
+                await self._log(ev, last.reason, started)
                 continue
             except (ValidationError, ValueError, json.JSONDecodeError):
                 self.breakers.failure(model)
                 last = AIUnavailable("invalid_response", f"{model} returned invalid JSON")
+                await self._log(ev, "invalid_response", started, response)  # tokens were still consumed
                 continue
             except Exception as exc:  # network errors etc.
                 self.breakers.failure(model, immediate=True)
                 last = AIUnavailable("upstream_error", f"{model}: {type(exc).__name__}")
                 logger.warning("Gemini call error: %s", self._scrub(type(exc).__name__))
+                await self._log(ev, "upstream_error", started)
                 continue
 
             self.breakers.success(model)
             latency = int((time.perf_counter() - started) * 1000)
+            await self._log(ev, "ok", started, response)
             if use_cache:
                 await self._cache_put(key, task, model, data)
             return AIResult(data, model, False, latency)

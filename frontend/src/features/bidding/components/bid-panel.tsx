@@ -49,9 +49,9 @@ export function BidPanel({ auction }: { auction: AuctionPublicDetail }) {
     return <ResultsPanel auction={auction} />;
   }
   if (!me) return <Skeleton className="h-40 rounded-xl" />;
-  if (me.role === "admin") {
+  if (me.role !== "bidder") {
     return (
-      <Notice title="Administrators cannot bid">
+      <Notice title={me.role === "owner" ? "Owners cannot bid" : "Administrators cannot bid"}>
         Managing auctions and bidding on them would be a conflict of interest. Sign in with a bidder account to bid.
       </Notice>
     );

@@ -1,6 +1,8 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+import { PageViewTracker } from "@/components/page-view-tracker";
 import { ThemeProvider } from "next-themes";
 import { useEffect, useState } from "react";
 
@@ -49,6 +51,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
         {children}
+        <PageViewTracker />
         <Toaster richColors position="top-right" />
       </QueryClientProvider>
     </ThemeProvider>

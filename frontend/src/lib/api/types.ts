@@ -1,6 +1,9 @@
 /** Mirrors backend/app/schemas. Money values are integers in minor units (paise). */
 
-export type Role = "bidder" | "admin";
+export type Role = "bidder" | "admin" | "owner";
+
+/** Owners hold every administrator capability. */
+export const isAdminRole = (role: Role | undefined | null) => role === "admin" || role === "owner";
 
 export type AuctionStatus = "draft" | "scheduled" | "live" | "closing" | "closed" | "cancelled";
 
