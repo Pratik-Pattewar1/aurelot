@@ -173,7 +173,7 @@ async def test_bidder_view_hides_drafts_with_real_rows():
     tx = conn.transaction()
     await tx.start()
     try:
-        admin = await _create_auth_user(conn, {"full_name": "Admin"})
+        admin = await _create_auth_user(conn, {"full_name": "Admin", "account_type": "admin"})
         bidder = await _create_auth_user(conn, {"full_name": "Bidder"})
         await conn.execute("update public.profiles set role = 'admin' where id = $1::uuid", admin)
         await conn.execute(
@@ -241,7 +241,7 @@ async def test_auction_events_never_describe_drafts():
     tx = conn.transaction()
     await tx.start()
     try:
-        admin = await _create_auth_user(conn, {"full_name": "A"})
+        admin = await _create_auth_user(conn, {"full_name": "A", "account_type": "admin"})
         aid = await conn.fetchval(
             """insert into public.auctions (created_by, title, starting_price, start_time, end_time, status)
                values ($1::uuid, 'Draft only', 100, now(), now() + interval '1 day', 'draft') returning id""", admin)

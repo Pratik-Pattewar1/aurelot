@@ -32,7 +32,7 @@ async def conn():
 
 
 async def _auction(conn, status="live", ends_in="1 day") -> uuid.UUID:
-    admin = await _create_auth_user(conn, {"full_name": "A"})
+    admin = await _create_auth_user(conn, {"full_name": "A", "account_type": "admin"})
     return await conn.fetchval(
         f"""insert into public.auctions (created_by, title, starting_price, start_time, end_time, status)
             values ($1::uuid, 'Bid guard lot', 100, now() - interval '1 hour', clock_timestamp() + interval '{ends_in}',

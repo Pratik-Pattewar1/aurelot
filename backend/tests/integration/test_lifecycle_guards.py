@@ -22,7 +22,7 @@ async def _setup(conn: asyncpg.Connection, status: str) -> uuid.UUID:
     await conn.execute(
         """insert into auth.users (id, aud, role, email, raw_user_meta_data, created_at, updated_at)
            values ($1, 'authenticated', 'authenticated', $2, $3::jsonb, now(), now())""",
-        admin, f"guard-{admin.hex[:8]}@example.invalid", json.dumps({"full_name": "G"}),
+        admin, f"guard-{admin.hex[:8]}@example.invalid", json.dumps({"full_name": "G", "account_type": "admin"}),
     )
     return await conn.fetchval(
         """insert into public.auctions (created_by, title, starting_price, reserve_price, start_time, end_time, status)

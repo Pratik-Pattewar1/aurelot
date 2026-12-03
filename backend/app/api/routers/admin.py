@@ -27,9 +27,9 @@ from app.services.image_processing import MAX_UPLOAD_BYTES
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
-@router.get("/auctions", response_model=Page[AuctionAdmin], summary="All auctions incl. drafts")
+@router.get("/auctions", response_model=Page[AuctionAdmin], summary="The caller's own auctions, incl. drafts")
 async def list_auctions(
-    _: AdminDep,
+    admin: AdminDep,
     session: SessionDep,
     storage: StorageDep,
     status_filter: Annotated[AuctionStatus | None, Query(alias="status")] = None,
@@ -37,7 +37,7 @@ async def list_auctions(
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> Page[AuctionAdmin]:
-    return await svc.list_admin(session, storage, limit, offset, status_filter, (q or "").strip() or None)
+    return await svc.list_admin(session, storage, limit, offset, status_filter, (q or "").strip() or None, admin.id)
 
 
 @router.post("/auctions", response_model=AuctionAdminDetail, status_code=status.HTTP_201_CREATED,
@@ -50,9 +50,9 @@ async def create_auction(
 
 @router.get("/auctions/{auction_id}", response_model=AuctionAdminDetail, summary="Auction (admin view)")
 async def get_auction(
-    auction_id: UUID, _: AdminDep, session: SessionDep, storage: StorageDep
+    auction_id: UUID, admin: AdminDep, session: SessionDep, storage: StorageDep
 ) -> AuctionAdminDetail:
-    return await svc.get_detail(session, storage, auction_id)
+    return await svc.get_detail(session, storage, auction_id, admin.id)
 
 
 @router.patch("/auctions/{auction_id}", response_model=AuctionAdminDetail,
@@ -94,7 +94,7 @@ async def close_now(
 ) -> AuctionAdminDetail:
     await svc.close_now(session, admin.id, auction_id, body)
     await lifecycle.close_auction_now(request.app.state.session_factory, request.app.state.bid_cipher)
-    return await svc.get_detail(session, storage, auction_id)
+    return await svc.get_detail(session, storage, auction_id, admin.id)
 
 
 @router.delete("/auctions/{auction_id}", status_code=status.HTTP_204_NO_CONTENT,
@@ -140,8 +140,8 @@ async def delete_image(
 
 @router.get("/auctions/{auction_id}/results", response_model=AdminAuctionResult,
             summary="Revealed results with bidder identities (only after closure)")
-async def auction_results(auction_id: UUID, _: AdminDep, session: SessionDep) -> AdminAuctionResult:
-    return await results.admin_result(session, auction_id)
+async def auction_results(auction_id: UUID, admin: AdminDep, session: SessionDep) -> AdminAuctionResult:
+    return await results.admin_result(session, auction_id, admin.id)
 
 
 @router.get("/audit/verify", response_model=AuditVerification, summary="Verify the audit log hash chain")

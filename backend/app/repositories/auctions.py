@@ -109,10 +109,13 @@ async def get_by_id_with_status(
 # ---------------------------------------------------------------------------
 async def list_all_admin(
     session: AsyncSession, limit: int, offset: int,
-    status: str | None = None, search: str | None = None,
+    status: str | None = None, search: str | None = None, created_by: UUID | None = None,
 ) -> tuple[list[RowMapping], int]:
     where = ["true"]
     params: dict[str, Any] = {"limit": limit, "offset": offset}
+    if created_by is not None:
+        where.append("a.created_by = :created_by")
+        params["created_by"] = created_by
     if status:
         where.append("a.status::text = :status")
         params["status"] = status

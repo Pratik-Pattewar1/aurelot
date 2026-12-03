@@ -13,9 +13,11 @@ from app.schemas.auction import PUBLIC_STATUSES
 from app.schemas.bid import AdminAuctionResult, AdminResultSummary, AdminRevealedBid, AuctionResult, AuditVerification, MyResult, RevealedBid
 
 
-async def _load(session: AsyncSession, auction_id: UUID, *, admin: bool):
+async def _load(session: AsyncSession, auction_id: UUID, *, admin: bool, actor_id: UUID | None = None):
     if admin:
         exists = await auction_repo.get_admin(session, auction_id)
+        if exists is not None and actor_id is not None and exists["created_by"] != actor_id:
+            exists = None  # another administrator's auction: not visible
     else:
         exists = await auction_repo.get_by_id_with_status(session, auction_id, PUBLIC_STATUSES)
     if exists is None:
@@ -61,9 +63,9 @@ async def public_result(session: AsyncSession, user: CurrentUser, auction_id: UU
     return AuctionResult(**_common(result), bids=bids, my_result=my_result)
 
 
-async def admin_result(session: AsyncSession, auction_id: UUID) -> AdminAuctionResult:
+async def admin_result(session: AsyncSession, auction_id: UUID, actor_id: UUID | None = None) -> AdminAuctionResult:
     """Only reachable after verified closure (_load refuses otherwise): admins never see live amounts."""
-    result, rows = await _load(session, auction_id, admin=True)
+    result, rows = await _load(session, auction_id, admin=True, actor_id=actor_id)
     bids = [
         AdminRevealedBid(**_public_bid(r, result["winner_bid_id"]), bidder_id=r["bidder_id"],
                          bidder_name=r["bidder_name"] or "", bidder_email=r["bidder_email"],
