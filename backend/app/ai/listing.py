@@ -6,6 +6,7 @@ plus locally computed image facts are returned instead.
 """
 
 import time
+from collections.abc import Hashable
 from collections import defaultdict, deque
 from io import BytesIO
 from typing import Literal
@@ -161,18 +162,23 @@ def _normalise(ai: ListingDraftAI, facts: ImageFacts, model: str, cached: bool) 
 
 # ------------------------------------------------------------- rate limiting --
 class RateLimiter:
-    """Per-user sliding window, protects the shared AI quota."""
+    """Sliding-window limiter keyed by user ID (AI) or client IP (public search)."""
 
-    def __init__(self, limit: int, per_seconds: float):
-        self.limit, self.window = limit, per_seconds
-        self._hits: dict[UUID, deque[float]] = defaultdict(deque)
+    def __init__(self, limit: int, per_seconds: float,
+                 message: str = "Too many AI requests. Please wait a minute.", code: str = "ai_rate_limited"):
+        self.limit, self.window, self.message, self.code = limit, per_seconds, message, code
+        self._hits: dict[Hashable, deque[float]] = defaultdict(deque)
 
-    def check(self, user_id: UUID) -> None:
-        now, hits = time.monotonic(), self._hits[user_id]
+    def check(self, key: Hashable) -> None:
+        now = time.monotonic()
+        if len(self._hits) > 10_000:  # bound memory on public endpoints: drop idle keys
+            for k in [k for k, h in self._hits.items() if not h or now - h[-1] > self.window]:
+                del self._hits[k]
+        hits = self._hits[key]
         while hits and now - hits[0] > self.window:
             hits.popleft()
         if len(hits) >= self.limit:
-            raise AppError("Too many AI requests. Please wait a minute.", code="ai_rate_limited", status_code=429)
+            raise AppError(self.message, code=self.code, status_code=429)
         hits.append(now)
 
 

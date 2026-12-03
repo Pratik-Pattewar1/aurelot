@@ -54,6 +54,7 @@ export function ListingStudio({ onApply, onPhoto }: {
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
@@ -68,6 +69,16 @@ export function ListingStudio({ onApply, onPhoto }: {
 
   function choose(f: File | undefined) {
     if (!f) return;
+    // Quick client-side check for a clear message; the server re-validates the actual bytes.
+    if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) {
+      setFileError(`${f.name} is not a JPEG, PNG or WebP image.`);
+      return;
+    }
+    if (f.size > 5 * 1024 * 1024) {
+      setFileError(`${f.name} is larger than 5 MB.`);
+      return;
+    }
+    setFileError(null);
     setFile(f);
     onPhoto(f);
     suggest.reset();
@@ -112,11 +123,19 @@ export function ListingStudio({ onApply, onPhoto }: {
             <Button type="button" variant="outline" onClick={() => inputRef.current?.click()}>
               <ImagePlus aria-hidden /> {file ? "Change photo" : "Choose photo"}
             </Button>
-            <Button type="button" disabled={!file || suggest.isPending} onClick={() => file && suggest.mutate(file)}>
+            <Button type="button" disabled={!file || suggest.isPending} aria-describedby="studio-hint"
+                    onClick={() => file && suggest.mutate(file)}>
               {suggest.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <Wand2 aria-hidden />}
               {suggest.isPending ? "Analysing photo…" : "Generate suggestions"}
             </Button>
           </div>
+
+          <p id="studio-hint" className="text-xs text-muted-foreground">
+            {file
+              ? `Ready: ${file.name}. The photo is sent only to our server's AI service; it is not saved or published.`
+              : "Choose a photo of the item first (JPEG, PNG or WebP, up to 5 MB). Generate suggestions becomes available once a photo is selected."}
+          </p>
+          {fileError && <p className="text-sm text-destructive" role="alert">{fileError}</p>}
 
           {suggest.error && (
             <p className="text-sm text-destructive" role="alert">
