@@ -118,6 +118,7 @@ def ensure_transition(status: str, action: str) -> None:
         "publish": {"draft"},
         "unpublish": {"scheduled"},
         "cancel": {"draft", "scheduled", "live"},
+        "close": {"live"},  # manual early closure: only a live auction, via the normal reveal pipeline
         "delete": {"draft"},
     }[action]
     if status not in allowed:

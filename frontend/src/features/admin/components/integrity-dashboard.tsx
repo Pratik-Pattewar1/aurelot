@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FlaskConical, Info, Loader2, Play, ShieldAlert } from "lucide-react";
+import { Info, Loader2, Play, ShieldAlert } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -34,15 +34,14 @@ const RISK = {
 const EDGE_COLOUR: Record<string, string> = { shared_device: "var(--destructive)", shared_network: "var(--brass)", frequent_copartner: "var(--muted-foreground)" };
 
 export function IntegrityDashboard() {
-  const [synthetic, setSynthetic] = useState(false);
   const qc = useQueryClient();
-  const key = ["admin", "integrity", synthetic];
+  const key = ["admin", "integrity"];
   const latest = useQuery({
     queryKey: key,
-    queryFn: () => authedApi<{ run: Run | null; flags: Flag[] }>(`/admin/ai/integrity/latest?synthetic=${synthetic}`),
+    queryFn: () => authedApi<{ run: Run | null; flags: Flag[] }>("/admin/ai/integrity/latest"),
   });
   const run = useMutation({
-    mutationFn: () => authedApi<{ run: Run; flags: Flag[] }>("/admin/ai/integrity/runs", { method: "POST", body: JSON.stringify({ synthetic }) }),
+    mutationFn: () => authedApi<{ run: Run; flags: Flag[] }>("/admin/ai/integrity/runs", { method: "POST" }),
     onSuccess: (data) => { qc.setQueryData(key, data); toast.success("Analysis complete"); },
     onError: () => toast.error("Analysis failed"),
   });
@@ -50,27 +49,11 @@ export function IntegrityDashboard() {
   return (
     <div className="grid gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Data source" className="inline-flex rounded-full bg-muted p-1">
-          {[false, true].map((syn) => (
-            <button key={String(syn)} role="tab" aria-selected={synthetic === syn} onClick={() => setSynthetic(syn)}
-                    className={cn("inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm text-muted-foreground",
-                                  synthetic === syn && "bg-background font-medium text-foreground shadow-sm")}>
-              {syn ? <><FlaskConical className="size-3.5" aria-hidden /> Synthetic demo</> : "Live activity"}
-            </button>
-          ))}
-        </div>
+        <p className="text-sm text-muted-foreground">Scores real bidding activity on this platform.</p>
         <Button onClick={() => run.mutate()} disabled={run.isPending}>
           {run.isPending ? <Loader2 className="animate-spin" aria-hidden /> : <Play aria-hidden />} Run analysis
         </Button>
       </div>
-
-      {synthetic && (
-        <p className="flex items-start gap-2 rounded-xl bg-brass/10 p-3 text-sm ring-1 ring-brass/25">
-          <FlaskConical className="mt-0.5 size-4 shrink-0 text-brass" aria-hidden />
-          Synthetic demonstration data: invented bidders and auctions with planted suspicious patterns (a shill ring, a bot)
-          and a legitimate last-minute bidder. Used to measure the model. No real user is involved.
-        </p>
-      )}
 
       {latest.isPending ? <Skeleton className="h-64 rounded-2xl" /> : latest.error ? <ErrorState error={latest.error} onRetry={() => latest.refetch()} /> :
         !latest.data.run ? <EmptyState title="No analysis yet" description="Run the analysis to score recent bidding activity." /> : (
@@ -94,25 +77,26 @@ function ModelCard({ run }: { run: Run }) {
   return (
     <section className="grid gap-4 rounded-2xl bg-card p-6 ring-1 ring-foreground/10">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-heading text-2xl">Analysis {run.synthetic && <span className="text-base text-brass">(synthetic)</span>}</h2>
+        <h2 className="font-heading text-2xl">Analysis</h2>
         <p className="text-xs text-muted-foreground">{run.model_version} · {formatDateTime(run.ran_at)}</p>
       </div>
+      {m.ml_used === false && (
+        <p className="flex items-start gap-2 rounded-xl bg-brass/10 p-3 text-sm ring-1 ring-brass/25" role="status">
+          <Info className="mt-0.5 size-4 shrink-0 text-brass" aria-hidden />
+          Insufficient real bidding activity for a reliable ML assessment. Rule-based indicators are currently being used.
+        </p>
+      )}
       <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {metric("Bidder-auction pairs", run.samples)}
         {metric("Flagged for review", run.flagged)}
-        {metric("ROC-AUC", m.roc_auc_anomaly_score)}
-        {metric("Precision (high)", m.precision_high)}
-        {metric("Recall (high)", m.recall_high)}
-        {metric("Recall (any flag)", m.recall_flagged)}
-        {metric("Precision (any flag)", m.precision_flagged)}
-        {metric("Legit sniper flagged high", m.legitimate_sniper_marked_high)}
+        {metric("Method", m.ml_used === false ? "Rules only" : "ML + rules")}
       </dl>
       <div className="flex items-start gap-2 text-xs text-muted-foreground">
         <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
         <p>
           Isolation Forest (unsupervised ML) scores how unusual each bidder&apos;s activity is; transparent rules explain why.
           Uses only timing, revisions, account age, participation and anonymised device/network fingerprints, never bid amounts.
-          {m.note ? ` ${m.note}` : ""} Metrics are measured on synthetic data we designed, so they are optimistic. Flags are prompts for review, not findings of fraud.
+          {" "}Real activity has no ground-truth labels, so no accuracy figure is claimed. Flags are prompts for review, not findings of fraud.
         </p>
       </div>
     </section>

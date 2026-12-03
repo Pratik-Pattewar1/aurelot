@@ -79,14 +79,31 @@ class AuctionResult(BaseModel):
 class AdminRevealedBid(RevealedBid):
     bidder_id: UUID
     bidder_name: str
+    bidder_email: str | None = None
     revision: int
     submitted_at: datetime
+
+
+class AdminResultSummary(BaseModel):
+    """Computed from verified, revealed bids only (never estimated)."""
+    unique_bidders: int
+    valid_bids: int
+    total_submissions: int  # sum of each bidder's revision number
+    total_revisions: int    # submissions beyond each bidder's first
+    highest_valid_bid: int | None
+    second_highest_valid_bid: int | None
+    winning_bid: int | None
+    reserve_price: int | None
+    reserve_met: bool
+    closed_early_by_admin: bool
 
 
 class AdminAuctionResult(AuctionResult):
     winner_id: UUID | None
     winner_name: str | None
+    winner_email: str | None = None
     bids: list[AdminRevealedBid]  # type: ignore[assignment]
+    summary: AdminResultSummary
 
 
 class AuditVerification(BaseModel):

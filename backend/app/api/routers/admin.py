@@ -15,12 +15,13 @@ from app.schemas.auction import (
     AuctionStatus,
     AuctionUpdate,
     CancelRequest,
+    CloseRequest,
     ImageUpdate,
     VersionedAction,
 )
 from app.schemas.common import Page
 from app.schemas.bid import AdminAuctionResult, AuditVerification
-from app.services import analytics as analytics_service, auction_admin as svc, results
+from app.services import analytics as analytics_service, auction_admin as svc, lifecycle, results
 from app.services.image_processing import MAX_UPLOAD_BYTES
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -84,6 +85,16 @@ async def cancel(
     auction_id: UUID, body: CancelRequest, admin: AdminDep, session: SessionDep, storage: StorageDep
 ) -> AuctionAdminDetail:
     return await svc.cancel(session, storage, admin.id, auction_id, body)
+
+
+@router.post("/auctions/{auction_id}/close", response_model=AuctionAdminDetail,
+             summary="Close a live auction now (stops bidding, then the normal reveal engine runs)")
+async def close_now(
+    auction_id: UUID, body: CloseRequest, admin: AdminDep, session: SessionDep, storage: StorageDep, request: Request,
+) -> AuctionAdminDetail:
+    await svc.close_now(session, admin.id, auction_id, body)
+    await lifecycle.close_auction_now(request.app.state.session_factory, request.app.state.bid_cipher)
+    return await svc.get_detail(session, storage, auction_id)
 
 
 @router.delete("/auctions/{auction_id}", status_code=status.HTTP_204_NO_CONTENT,

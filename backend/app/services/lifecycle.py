@@ -51,3 +51,18 @@ async def scheduled_job(session_factory: async_sessionmaker[AsyncSession], ciphe
             logger.info("Lifecycle tick: %s", counts)
     except Exception:  # never let one failed tick kill the scheduler
         logger.exception("Lifecycle tick failed")
+
+
+async def close_auction_now(session_factory: async_sessionmaker[AsyncSession], cipher: BidCipher | None) -> dict[str, int]:
+    """Manual closure, step 2: run the SAME closing pipeline the scheduler runs every tick.
+
+    No-bid auctions are closed by run_tick; auctions with bids are revealed by the
+    unchanged reveal engine (commitment verification, reserve, deterministic ties,
+    notifications). Both use SKIP LOCKED on 'closing' rows, so a concurrent scheduler
+    tick cannot double-finalize. If the reveal fails, the auction stays 'closing'
+    and the scheduler retries it on its next tick.
+    """
+    async with session_factory() as session:
+        counts = await run_tick(session)
+    counts["revealed"] = await bid_reveal.finalize_due(session_factory, cipher)
+    return counts

@@ -146,6 +146,14 @@ class CancelRequest(VersionedAction):
     _strip_reason = field_validator("reason")(_strip)
 
 
+class CloseRequest(VersionedAction):
+    """Manual early closure. `confirm` must be true: closing stops bidding immediately."""
+    confirm: bool = Field(description="Explicit confirmation that bidding stops now")
+    note: str | None = Field(default=None, max_length=500)
+
+    _strip_note = field_validator("note")(_strip)
+
+
 class ImageUpdate(BaseModel):
     is_primary: bool | None = None
     alt_text: str | None = Field(default=None, max_length=300)

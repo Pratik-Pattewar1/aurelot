@@ -18,6 +18,7 @@ ADMIN_ENDPOINTS = [
     ("POST", f"/api/v1/admin/auctions/{AID}/publish", {"version": 1}),
     ("POST", f"/api/v1/admin/auctions/{AID}/unpublish", {"version": 1}),
     ("POST", f"/api/v1/admin/auctions/{AID}/cancel", {"version": 1, "reason": "testing"}),
+    ("POST", f"/api/v1/admin/auctions/{AID}/close", {"version": 1, "confirm": True}),
     ("DELETE", f"/api/v1/admin/auctions/{AID}?version=1", None),
     ("PATCH", f"/api/v1/admin/auctions/{AID}/images/{IMG}", {"is_primary": True}),
     ("DELETE", f"/api/v1/admin/auctions/{AID}/images/{IMG}", None),

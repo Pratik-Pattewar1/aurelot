@@ -37,10 +37,27 @@ export interface AuctionResult {
   my_result: { commitment: string; amount: number | null; verified: boolean; rank: number | null; won: boolean } | null;
 }
 
+export interface AdminResultSummary {
+  unique_bidders: number;
+  valid_bids: number;
+  total_submissions: number;
+  total_revisions: number;
+  highest_valid_bid: number | null;
+  second_highest_valid_bid: number | null;
+  winning_bid: number | null;
+  reserve_price: number | null;
+  reserve_met: boolean;
+  closed_early_by_admin: boolean;
+}
+
 export interface AdminAuctionResult extends AuctionResult {
   winner_id: string | null;
   winner_name: string | null;
-  bids: (RevealedBid & { bidder_id: string; bidder_name: string; revision: number; submitted_at: string })[];
+  winner_email: string | null;
+  bids: (RevealedBid & {
+    bidder_id: string; bidder_name: string; bidder_email: string | null; revision: number; submitted_at: string;
+  })[];
+  summary: AdminResultSummary;
 }
 
 export interface AppNotification {

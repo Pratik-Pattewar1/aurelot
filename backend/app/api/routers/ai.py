@@ -4,7 +4,6 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, File, Request, UploadFile
-from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from app.ai.listing import ListingSuggestion, suggest_listing
@@ -37,18 +36,16 @@ async def listing_suggestions(
 
 # ---------------------------------------------------------------- integrity --
 
-class RunRequest(BaseModel):
-    synthetic: bool = False
+# Real platform activity only. The labelled synthetic dataset is used exclusively by the
+# automated model-evaluation tests (tests/test_integrity.py), never exposed through the API.
+@router.post("/integrity/runs", summary="Run the Bid Integrity Monitor on real activity (metadata only)")
+async def integrity_run(admin: AdminDep, session: SessionDep) -> dict:
+    return await integrity_service.run(session, synthetic=False, admin_id=admin.id)
 
 
-@router.post("/integrity/runs", summary="Run the Bid Integrity Monitor (metadata only; flags for human review)")
-async def integrity_run(body: RunRequest, admin: AdminDep, session: SessionDep) -> dict:
-    return await integrity_service.run(session, synthetic=body.synthetic, admin_id=admin.id)
-
-
-@router.get("/integrity/latest", summary="Latest integrity run with flags and relationship graph")
-async def integrity_latest(_: AdminDep, session: SessionDep, synthetic: bool = False) -> dict:
-    return await integrity_service.latest(session, synthetic=synthetic)
+@router.get("/integrity/latest", summary="Latest integrity run on real activity, with flags and relationship graph")
+async def integrity_latest(_: AdminDep, session: SessionDep) -> dict:
+    return await integrity_service.latest(session, synthetic=False)
 
 
 @router.patch("/integrity/flags/{flag_id}", summary="Record a human review decision (no automatic action)")

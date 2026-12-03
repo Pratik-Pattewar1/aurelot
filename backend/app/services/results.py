@@ -10,7 +10,7 @@ from app.api.deps import CurrentUser
 from app.core.errors import ConflictError, NotFoundError
 from app.repositories import auctions as auction_repo, bids as repo
 from app.schemas.auction import PUBLIC_STATUSES
-from app.schemas.bid import AdminAuctionResult, AdminRevealedBid, AuctionResult, AuditVerification, MyResult, RevealedBid
+from app.schemas.bid import AdminAuctionResult, AdminResultSummary, AdminRevealedBid, AuctionResult, AuditVerification, MyResult, RevealedBid
 
 
 async def _load(session: AsyncSession, auction_id: UUID, *, admin: bool):
@@ -62,14 +62,30 @@ async def public_result(session: AsyncSession, user: CurrentUser, auction_id: UU
 
 
 async def admin_result(session: AsyncSession, auction_id: UUID) -> AdminAuctionResult:
+    """Only reachable after verified closure (_load refuses otherwise): admins never see live amounts."""
     result, rows = await _load(session, auction_id, admin=True)
     bids = [
         AdminRevealedBid(**_public_bid(r, result["winner_bid_id"]), bidder_id=r["bidder_id"],
-                         bidder_name=r["bidder_name"] or "", revision=r["revision"], submitted_at=r["submitted_at"])
+                         bidder_name=r["bidder_name"] or "", bidder_email=r["bidder_email"],
+                         revision=r["revision"], submitted_at=r["submitted_at"])
         for r in rows
     ]
+    valid_amounts = sorted((r["revealed_amount"] for r in rows if r["commitment_verified"]), reverse=True)
+    summary = AdminResultSummary(
+        unique_bidders=len({r["bidder_id"] for r in rows}),
+        valid_bids=len(valid_amounts),
+        total_submissions=sum(r["revision"] for r in rows),
+        total_revisions=sum(r["revision"] - 1 for r in rows),
+        highest_valid_bid=valid_amounts[0] if valid_amounts else None,
+        second_highest_valid_bid=valid_amounts[1] if len(valid_amounts) > 1 else None,
+        winning_bid=result["clearing_price"],
+        reserve_price=result["reserve_price"],
+        reserve_met=bool(result["reserve_met"]),
+        closed_early_by_admin=bool(result["closed_early"]),
+    )
     return AdminAuctionResult(**_common(result), bids=bids, winner_id=result["winner_id"],
-                              winner_name=result["winner_name"])
+                              winner_name=result["winner_name"], winner_email=result["winner_email"],
+                              summary=summary)
 
 
 async def verify_audit_chain(session: AsyncSession) -> AuditVerification:

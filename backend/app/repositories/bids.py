@@ -192,10 +192,15 @@ async def get_result(session: AsyncSession, auction_id: UUID) -> RowMapping | No
     result = await session.execute(
         text(
             """
-            select r.*, a.currency, a.status::text as status, p.full_name as winner_name
+            select r.*, a.currency, a.status::text as status, a.reserve_price,
+                   p.full_name as winner_name, u.email as winner_email,
+                   exists (select 1 from public.audit_logs l
+                           where l.entity_type = 'auction' and l.entity_id = a.id::text
+                             and l.action = 'auction.closed_early') as closed_early
             from public.auction_results r
             join public.auctions a on a.id = r.auction_id
             left join public.profiles p on p.id = r.winner_id
+            left join auth.users u on u.id = r.winner_id
             where r.auction_id = :a
             """
         ),
@@ -208,10 +213,12 @@ async def list_revealed(session: AsyncSession, auction_id: UUID) -> list[RowMapp
     result = await session.execute(
         text(
             """
-            select b.id, b.bidder_id, p.full_name as bidder_name, b.commitment, b.revealed_amount,
+            select b.id, b.bidder_id, p.full_name as bidder_name, u.email as bidder_email,
+                   b.commitment, b.revealed_amount,
                    b.revealed_nonce, b.commitment_verified, b.invalid_reason, b.revision, b.submitted_at
             from public.bids b
             left join public.profiles p on p.id = b.bidder_id
+            left join auth.users u on u.id = b.bidder_id
             where b.auction_id = :a and b.commitment_verified is not null
             order by b.commitment_verified desc, b.revealed_amount desc nulls last, b.submitted_at, b.id
             """

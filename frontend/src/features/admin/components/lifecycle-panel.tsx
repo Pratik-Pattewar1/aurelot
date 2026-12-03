@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleSlash, Rocket, Trash2, Undo2 } from "lucide-react";
+import { Check, CircleSlash, Gavel, Rocket, Trash2, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -35,7 +35,7 @@ const STAGES: { status: AuctionStatus; label: string }[] = [
 ];
 const ORDER: Record<AuctionStatus, number> = { draft: 0, scheduled: 1, live: 2, closing: 2.5, closed: 3, cancelled: -1 };
 
-type Dialog = "publish" | "unpublish" | "cancel" | "delete" | null;
+type Dialog = "publish" | "unpublish" | "cancel" | "close" | "delete" | null;
 
 export function LifecyclePanel({ auction }: { auction: AuctionAdminDetail }) {
   const router = useRouter();
@@ -51,14 +51,17 @@ export function LifecyclePanel({ auction }: { auction: AuctionAdminDetail }) {
   async function run(action: Exclude<Dialog, null>) {
     setProblems([]);
     try {
-      if (action === "cancel") await mutation.mutateAsync({ action, version: auction.version, reason: reason.trim() });
-      else await mutation.mutateAsync({ action, version: auction.version });
+      let detail: AuctionAdminDetail | null = null;
+      if (action === "cancel") detail = await mutation.mutateAsync({ action, version: auction.version, reason: reason.trim() });
+      else if (action === "close") detail = await mutation.mutateAsync({ action, version: auction.version, confirm: true });
+      else detail = await mutation.mutateAsync({ action, version: auction.version });
       setDialog(null);
       setReason("");
       const messages = {
         publish: goesLiveNow ? "Auction is live" : "Auction scheduled",
         unpublish: "Moved back to draft",
         cancel: "Auction cancelled",
+        close: detail?.status === "closed" ? "Auction closed and results verified" : "Bidding stopped; results are being finalised",
         delete: "Draft deleted",
       };
       toast.success(messages[action]);
@@ -132,6 +135,11 @@ export function LifecyclePanel({ auction }: { auction: AuctionAdminDetail }) {
             <Undo2 aria-hidden /> Move back to draft
           </Button>
         )}
+        {s === "live" && (
+          <Button onClick={() => setDialog("close")} disabled={mutation.isPending}>
+            <Gavel aria-hidden /> Close auction now
+          </Button>
+        )}
         {(s === "draft" || s === "scheduled" || s === "live") && (
           <Button variant="destructive" onClick={() => setDialog("cancel")} disabled={mutation.isPending}>
             <CircleSlash aria-hidden /> Cancel auction
@@ -145,6 +153,7 @@ export function LifecyclePanel({ auction }: { auction: AuctionAdminDetail }) {
         {s === "live" && (
           <p className="text-xs text-muted-foreground">
             Title, prices and times are locked while bidding is open. The auction closes automatically at the end time.
+            Close now ends it early and reveals the winner; Cancel withdraws it with no winner.
           </p>
         )}
         {s === "closing" && (
@@ -159,6 +168,7 @@ export function LifecyclePanel({ auction }: { auction: AuctionAdminDetail }) {
               {dialog === "publish" && (goesLiveNow ? "Publish and open bidding now?" : "Publish and schedule?")}
               {dialog === "unpublish" && "Move back to draft?"}
               {dialog === "cancel" && "Cancel this auction?"}
+              {dialog === "close" && "Close this auction now?"}
               {dialog === "delete" && "Delete this draft permanently?"}
             </AlertDialogTitle>
             <AlertDialogDescription>
@@ -171,6 +181,10 @@ export function LifecyclePanel({ auction }: { auction: AuctionAdminDetail }) {
                 (s === "live"
                   ? `Bidding stops immediately${auction.bid_count ? ` and ${auction.bid_count} sealed bid(s) will be voided` : ""}. This cannot be undone.`
                   : "The auction will be withdrawn. This cannot be undone.")}
+              {dialog === "close" &&
+                `Bidding stops immediately, before the scheduled end (${formatDateTime(auction.end_time)}). ` +
+                `${auction.bid_count ? `All ${auction.bid_count} sealed bid(s) are then verified and revealed, the reserve price is applied and the highest valid bidder wins.` : "No bids were placed, so it closes without a winner."} ` +
+                "This is recorded in the audit log and cannot be undone."}
               {dialog === "delete" && "The draft and its images are removed. The audit log keeps a record."}
             </AlertDialogDescription>
           </AlertDialogHeader>

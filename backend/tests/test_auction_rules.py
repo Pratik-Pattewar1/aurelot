@@ -65,7 +65,7 @@ def test_version_mismatch_is_conflict():
 # --- transitions -------------------------------------------------------------
 @pytest.mark.parametrize("action, allowed", [
     ("publish", {"draft"}), ("unpublish", {"scheduled"}),
-    ("cancel", {"draft", "scheduled", "live"}), ("delete", {"draft"}),
+    ("cancel", {"draft", "scheduled", "live"}), ("close", {"live"}), ("delete", {"draft"}),
 ])
 def test_transition_matrix(action, allowed):
     for status in ("draft", "scheduled", "live", "closing", "closed", "cancelled"):

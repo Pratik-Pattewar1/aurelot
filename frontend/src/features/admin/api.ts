@@ -62,6 +62,7 @@ export function useUpdateAuction(id: string) {
 type LifecycleAction =
   | { action: "publish" | "unpublish"; version: number }
   | { action: "cancel"; version: number; reason: string }
+  | { action: "close"; version: number; confirm: true }
   | { action: "delete"; version: number };
 
 export function useLifecycleAction(id: string) {

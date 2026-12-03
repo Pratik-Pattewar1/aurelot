@@ -21,6 +21,7 @@ from app.db.session import unit_of_work
 from app.domain import auction_rules as rules
 from app.repositories import audit, auctions as repo, bids as bid_repo, images as image_repo
 from app.schemas.auction import (
+    CloseRequest,
     AuctionAdmin,
     AuctionAdminDetail,
     AuctionCreate,
@@ -176,6 +177,29 @@ async def cancel(
             await bid_repo.insert_notification(session, bidder_id, "auction.cancelled",
                                                {"auction_id": str(auction_id), "title": current["title"], "reason": payload.reason})
     return await get_detail(session, storage, auction_id)
+
+
+async def close_now(session: AsyncSession, admin_id: UUID, auction_id: UUID, payload: CloseRequest) -> None:
+    """Manual early closure, step 1 (atomic): stop bidding.
+
+    Takes the SAME auction-row lock (FOR UPDATE) that every bid write takes first, so
+    no bid can land after this commits. It only moves live -> closing; the reveal,
+    winner selection and notifications are done by the unchanged scheduler pipeline
+    (see app.services.lifecycle.close_auction_now), never here.
+    """
+    if not payload.confirm:
+        raise BusinessRuleError("Closing an auction must be explicitly confirmed", code="confirmation_required")
+    async with unit_of_work(session):
+        current = await _load_locked(session, auction_id)
+        rules.ensure_version(current["version"], payload.version)
+        rules.ensure_transition(current["status"], "close")
+        await repo.set_status(session, auction_id, "closing")
+        await audit.record(
+            session, actor_id=admin_id, action="auction.closed_early", entity_type="auction",
+            entity_id=str(auction_id),
+            metadata={"scheduled_end_time": current["end_time"].isoformat(), "bid_count": current["bid_count"],
+                      "note": payload.note},
+        )
 
 
 async def delete_draft(
