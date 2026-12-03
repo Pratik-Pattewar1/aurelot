@@ -139,8 +139,20 @@ def write_docs() -> None:
             author = img["author"].replace("|", "/")[:80]
             name = img["file"].replace("|", "/")[:70]
             lines.append(f"| {titles.get(key, key)} | [{name}]({img['page_url']}) | {img['source']} | {author} | {lic} |")
+    seed_file = MANIFEST.parent / "seed_images.json"
+    seed = json.loads(seed_file.read_text(encoding="utf-8")) if seed_file.exists() else {}
+    if seed:
+        lines += ["", "## Original sample listings (database/seed.sql)", "",
+                  "Photos added by `backend/scripts/fix_seed_images.py` to sample listings that had none. These listings",
+                  "are not demonstration-catalogue rows; their credit is recorded here.", "",
+                  "| Listing | Image (source page) | Source | Author | License |", "|---|---|---|---|---|"]
+        for imgs in seed.values():
+            for img in imgs:
+                lic = f"[{img['license']}]({img['license_url']})" if img.get("license_url") else img["license"]
+                lines.append(f"| {img['listing']} | [{img['file'].replace('|', '/')[:70]}]({img['page_url']}) | {img['source']} | "
+                             f"{img['author'].replace('|', '/')[:80]} | {lic} |")
     DOCS.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"wrote {DOCS.relative_to(ROOT)} ({sum(len(v) for v in manifest.values())} images)")
+    print(f"wrote {DOCS.relative_to(ROOT)} ({sum(len(v) for v in manifest.values()) + sum(len(v) for v in seed.values())} images)")
 
 
 if __name__ == "__main__":

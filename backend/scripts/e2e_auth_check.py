@@ -179,14 +179,21 @@ async def main() -> int:
             print("\nAdmin (real Supabase JWT, role from PostgreSQL):")
             r = await client.get(f"{API}/me", headers=h(admin))
             check(r.status_code == 200 and r.json()["role"] == "admin", f"GET /me -> {r.status_code}, role=admin")
-            r = await client.get(f"{API}/admin/auctions", headers=h(admin))
+            # Every admin manages ONLY their own auctions (migration 016): create one, list, then delete it.
+            own = await client.post(f"{API}/admin/auctions", headers=h(admin), json={
+                "title": "E2E auth own draft", "description": "Temporary draft created by the auth end-to-end check.",
+                "category": "Test", "starting_price": 10000, "reserve_price": 20000,
+                "start_time": "2026-12-30T10:00:00Z", "end_time": "2026-12-31T10:00:00Z"})
+            own_id = own.json().get("id") if own.status_code == 201 else None
+            r = await client.get(f"{API}/admin/auctions", params={"limit": 100}, headers=h(admin))
             items = r.json().get("items", []) if r.status_code == 200 else []
-            api_total = r.json().get("total") if r.status_code == 200 else None
-            check(r.status_code == 200 and api_total == total, f"GET /admin/auctions -> {r.status_code}, total {api_total} of {total} (paged)")
-            r = await client.get(f"{API}/admin/auctions", params={"status": "draft", "limit": 100}, headers=h(admin))
-            drafts = r.json().get("items", []) if r.status_code == 200 else []
-            check(any(a["id"] == str(draft_id) for a in drafts), "admin sees the draft auction")
-            check(all("reserve_price" in a for a in items), "admin sees reserve prices")
+            check(r.status_code == 200 and [a["id"] for a in items] == [own_id],
+                  f"GET /admin/auctions -> {r.status_code}, only the admin's own auction ({len(items)} of {total} in total)")
+            r = await client.get(f"{API}/admin/auctions/{draft_id}", headers=h(admin))
+            check(r.status_code == 404, f"another account's draft is not visible to this admin -> {r.status_code}")
+            check(all("reserve_price" in a for a in items), "admin sees reserve prices of own auctions")
+            if own_id:
+                await client.delete(f"{API}/admin/auctions/{own_id}?version={own.json()['version']}", headers=h(admin))
             r = await client.post(f"{API}/admin/auctions", headers=h(admin), json={"title": "x"})
             check(r.status_code == 422, f"POST /admin/auctions invalid payload -> {r.status_code} (validated, nothing created)")
 

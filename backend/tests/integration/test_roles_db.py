@@ -108,6 +108,18 @@ async def test_database_rejects_cross_admin_writes_even_bypassing_the_service(db
     await db.execute(text("update public.auctions set title='Owner edit ok' where id=:i"), {"i": b_draft})  # creator may
 
 
+async def test_creator_can_delete_a_draft_with_photos(db):
+    """Regression (migration 017): the photo rows' cascade must not be refused by the ownership trigger."""
+    a = await _user(db, "admin")
+    draft = await auction(db, a, status="draft")
+    await db.execute(text("""insert into public.auction_images (auction_id, storage_path, alt_text, is_primary, sort_order,
+                                                             width, height, size_bytes, content_type)
+                             values (:i, 'x/y.webp', 'x', true, 0, 10, 10, 10, 'image/webp')"""), {"i": draft})
+    await db.execute(text("select set_config('app.actor_id', :a, true)"), {"a": str(a)})
+    await db.execute(text("delete from public.auctions where id=:i"), {"i": draft})
+    assert await db.scalar(text("select count(*) from public.auction_images where auction_id=:i"), {"i": draft}) == 0
+
+
 async def test_system_jobs_without_an_actor_still_work(db):
     admin = await _user(db, "admin")
     aid = await auction(db, admin, ends="1 day")

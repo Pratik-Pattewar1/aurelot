@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path.cwd()))
 
 from e2e_auth_check import API, check, connect, create_user, read_public_env, results, sign_in  # noqa: E402
 from e2e_bidding_check import purge_auction, sealed  # noqa: E402
+from e2e_roles_check import owner_session  # noqa: E402
 
 
 async def main() -> int:
@@ -36,11 +37,10 @@ async def main() -> int:
     auction_id = None
     visitor = uuid.uuid4()
     try:
-        for name in ("bidder", "admin", "owner"):
+        for name in ("bidder", "admin"):  # the single real Owner is used via a short-lived session below
             email, pw = f"e2e-owner-{name}-{tag}@example.invalid", secrets.token_urlsafe(24)
             users[name] = (await create_user(conn, email, pw), email, pw)
         await conn.execute("update public.profiles set role='admin' where id=$1", users["admin"][0])
-        await conn.execute("update public.profiles set role='owner' where id=$1", users["owner"][0])
         auction_id = await conn.fetchval(
             """insert into public.auctions (created_by, title, description, category, starting_price, start_time, end_time, status)
                values ($1, $2, 'Temporary auction for owner-role verification.', 'Test', 10000,
@@ -51,6 +51,9 @@ async def main() -> int:
         async with httpx.AsyncClient(timeout=120) as http:
             tok = {n: {"Authorization": f"Bearer {await sign_in(http, base, key, u[1], u[2])}"} for n, u in users.items()}
             uid = {n: str(u[0]) for n, u in users.items()}
+            owner_access, _ = await owner_session(http, base, conn)
+            tok["owner"] = {"Authorization": f"Bearer {owner_access}"}
+            uid["owner"] = await conn.fetchval("select id::text from public.profiles where role='owner'")
 
             print("Role separation (/owner/overview):")
             for who, expected in (("visitor", 401), ("bidder", 403), ("admin", 403), ("owner", 200)):
@@ -67,7 +70,8 @@ async def main() -> int:
             r = await http.post(f"{API}/auctions/{aid}/bid", headers=tok["owner"], json=sealed(aid, uid["owner"], 50000))
             check(r.status_code == 403, f"owner cannot bid -> {r.status_code}")
             r = await http.get(f"{API}/admin/auctions/{aid}/results", headers=tok["owner"])
-            check(r.status_code == 409, f"owner cannot see results while live -> {r.status_code}")
+            # Not the creator (404) and sealed until closure (409): either way nothing is revealed.
+            check(r.status_code in (404, 409), f"owner cannot see another admin's live results -> {r.status_code}")
             r = await http.get(f"{API}/owner/overview", params={"days": 365, "include_demo": "true"}, headers=tok["owner"])
             check("25000" not in r.text and uid["bidder"] not in r.text and users["bidder"][1] not in r.text,
                   "overview contains no bid amount or bidder identity")
@@ -115,7 +119,9 @@ async def main() -> int:
             check(o["users"]["owners"] >= 1 and o["revenue"]["available"] is False, "owner counted; revenue reported unavailable")
             gem = [u for u in o["ai"]["usage"] if u["provider"] == "gemini"]
             check(all(u["estimated_cost_usd"] is None or u["estimated_cost_usd"] >= 0 for u in gem), "cost is an estimate or 'unavailable'")
-            check(o["ai"]["providers"][1]["provider"] == "groq" and not o["ai"]["providers"][1]["configured"], "Groq shown as not configured (postponed)")
+            check(o["ai"]["providers"][1]["provider"] == "groq" and o["ai"]["providers"][1]["configured"]
+                  and o["ai"]["providers"][1]["label"] == "GroqCloud", "GroqCloud shown as configured secondary provider")
+            await http.post(f"{base}/auth/v1/logout", headers={"apikey": key, **tok["owner"]})
     finally:
         await conn.execute("delete from public.page_views where visitor_id=$1", visitor)
         if auction_id:

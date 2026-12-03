@@ -1,0 +1,32 @@
+{
+ "seed-leica-m3": [
+  {
+   "id": "16bffab4-b531-444a-960b-bb88b797990c",
+   "file": "Leica M3",
+   "source": "flickr",
+   "page_url": "https://www.flickr.com/photos/86541980@N00/3340999381",
+   "image_url": "https://live.staticflickr.com/3299/3340999381_4ce31099b2_b.jpg",
+   "author": "www.charlesthompsonphotography.com",
+   "license": "CC BY 2.0",
+   "license_url": "https://creativecommons.org/licenses/by/2.0/",
+   "width": 1024,
+   "height": 682,
+   "listing": "Vintage Leica M3 Rangefinder Camera"
+  }
+ ],
+ "seed-teak-desk": [
+  {
+   "id": "5abd20a4-4f16-4be9-a6b4-18a4d89171de",
+   "file": "Mid-century desk",
+   "source": "flickr",
+   "page_url": "https://www.flickr.com/photos/93887713@N00/6827056866",
+   "image_url": "https://live.staticflickr.com/7047/6827056866_6cc0d4292d.jpg",
+   "author": "Paris on Ponce & Le Maison Rouge",
+   "license": "CC BY 2.0",
+   "license_url": "https://creativecommons.org/licenses/by/2.0/",
+   "width": 500,
+   "height": 500,
+   "listing": "Mid-century Teak Writing Desk"
+  }
+ ]
+}
