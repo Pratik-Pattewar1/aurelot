@@ -1,7 +1,7 @@
 "use client";
 
 import { Copy, Download, FileText, Lock, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -28,6 +28,7 @@ import { useMyBid, useSubmitBid } from "../api";
 import { sealBid } from "../crypto";
 import { downloadReceiptPdf } from "../receipt-pdf";
 import { downloadReceipt, loadReceipt, saveReceipt, type LocalReceipt } from "../receipt-store";
+import { BidCelebration, type CelebrationKind } from "./bid-celebration";
 import { ResultsPanel } from "./results-panel";
 
 const ERRORS: Record<string, string> = {
@@ -85,6 +86,8 @@ function LiveBidForm({ auction, bidderId }: { auction: AuctionPublicDetail; bidd
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<number | null>(null);
+  const [celebration, setCelebration] = useState<CelebrationKind | null>(null);
+  const celebrated = useRef<string | null>(null);
   const [local, setLocal] = useState<LocalReceipt | null>(() =>
     typeof window === "undefined" ? null : loadReceipt(auction.id, bidderId),
   );
@@ -115,7 +118,13 @@ function LiveBidForm({ auction, bidderId }: { auction: AuctionPublicDetail; bidd
       saveReceipt(stored);
       setLocal(stored);
       setInput("");
-      toast.success(receipt.revision === 1 ? "Your sealed bid is in" : `Bid revised (revision ${receipt.revision})`);
+      // Celebrate ONLY a newly stored commitment confirmed by the backend: never a duplicate resend
+      // (the API flags it), and never twice for the same commitment/revision (re-renders, retries).
+      const key = `${receipt.commitment}:${receipt.revision}`;
+      if (!receipt.duplicate && celebrated.current !== key) {
+        celebrated.current = key;
+        setCelebration(receipt.revision === 1 ? "submitted" : "revised");
+      }
     } catch (e) {
       setError(e instanceof ApiError ? (ERRORS[e.code] ?? e.message) : "Could not submit your bid. Please try again.");
     } finally {
@@ -128,7 +137,7 @@ function LiveBidForm({ auction, bidderId }: { auction: AuctionPublicDetail; bidd
       {myBid.isPending ? (
         <Skeleton className="h-40 rounded-xl" />
       ) : server ? (
-        <section className="grid min-w-0 gap-4 rounded-xl bg-success/8 p-4 ring-1 ring-success/25" aria-label="Your sealed bid">
+        <section id="bid-receipt" tabIndex={-1} className="grid min-w-0 scroll-mt-24 gap-4 rounded-xl bg-success/8 p-4 ring-1 ring-success/25 focus-visible:outline-none" aria-label="Your sealed bid">
           <div className="flex items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-sm font-medium">
               <ShieldCheck className="size-4 shrink-0 text-success" aria-hidden /> Your bid is sealed
@@ -207,6 +216,18 @@ function LiveBidForm({ auction, bidderId }: { auction: AuctionPublicDetail; bidd
         )}
       </form>
 
+      <BidCelebration
+        kind={celebration}
+        onClose={() => setCelebration(null)}
+        onViewReceipt={() => {
+          setCelebration(null);
+          requestAnimationFrame(() => {
+            const el = document.getElementById("bid-receipt");
+            el?.scrollIntoView({ behavior: "smooth", block: "center" });
+            el?.focus({ preventScroll: true });
+          });
+        }}
+      />
       <AlertDialog open={confirming !== null} onOpenChange={(open) => !open && !submit.isPending && setConfirming(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

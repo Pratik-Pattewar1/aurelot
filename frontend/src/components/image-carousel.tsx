@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight, ImageOff } from "lucide-react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -24,8 +25,10 @@ export interface CarouselImage {
  * - One photo: no arrows or dots. Controls stop propagation, so they never open the auction.
  */
 export function ImageCarousel({
-  images, sizes, className, imageClassName, priority = false, fallback, label = "Photos", onIndexChange, index: controlled,
+  images, sizes, className, imageClassName, priority = false, fallback, label = "Photos", onIndexChange, index: controlled, href,
 }: {
+  /** When set, clicking the photo area opens this URL (cards): same destination as the card's title link. */
+  href?: string;
   images: CarouselImage[];
   sizes: string;
   className?: string;
@@ -38,6 +41,10 @@ export function ImageCarousel({
   index?: number;
 }) {
   const count = images.length;
+  const router = useRouter();
+  // Mouse/touch convenience only: keyboard users reach the same page through the card's title link,
+  // so the photo area is not an extra tab stop and no interactive element is nested in a link.
+  const open = href ? (e: React.MouseEvent) => { if (!e.defaultPrevented) router.push(href); } : undefined;
   const [inner, setInner] = useState(0);
   const target = Math.min(controlled ?? inner, Math.max(count - 1, 0));
   const [shown, setShown] = useState(target);            // photo currently on screen
@@ -113,7 +120,7 @@ export function ImageCarousel({
   };
 
   if (count === 0) {
-    return <div className={cn("relative overflow-hidden bg-muted", className)}>{fallback}</div>;
+    return <div className={cn("relative overflow-hidden bg-muted", href && "cursor-pointer", className)} onClick={open}>{fallback}</div>;
   }
 
   const mounted = new Set<number>([shown, target]);
@@ -128,7 +135,8 @@ export function ImageCarousel({
 
   return (
     <div
-      className={cn("group/carousel relative overflow-hidden bg-muted", className)}
+      className={cn("group/carousel relative overflow-hidden bg-muted", href && "cursor-pointer", className)}
+      onClick={open}
       role={count > 1 ? "group" : undefined}
       aria-roledescription={count > 1 ? "carousel" : undefined}
       aria-label={count > 1 ? `${label}: image ${target + 1} of ${count}` : undefined}

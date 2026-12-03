@@ -36,10 +36,24 @@ export interface Account {
 interface Directory { total: number; window: string; items: Account[] }
 interface Detail extends Account { status_history: { action: string; reason: string | null; created_at: string; actor_name: string }[] }
 
+export const NOT_RECORDED = "Not recorded at registration";
+
+/** Approximate IP-based location. Distinguishes "never recorded" from a failed lookup. */
 export function location(a: Pick<Account, "city" | "region" | "country" | "geo_status">): string {
   const parts = [a.city, a.region, a.country].filter(Boolean);
   if (parts.length) return parts.join(", ");
-  return a.geo_status === "private_ip" ? "Unavailable (private/local network)" : "Unavailable";
+  switch (a.geo_status) {
+    case null: case undefined: case "not_captured": return NOT_RECORDED;
+    case "private_ip": return "Local/private network (not geolocatable)";
+    case "disabled": return "Unavailable (lookup disabled)";
+    default: return "Unavailable (lookup failed)";
+  }
+}
+
+/** Registration IP as observed by the backend; never invented. */
+export function ipText(a: Pick<Account, "ip_address" | "geo_status">): string {
+  if (!a.ip_address) return NOT_RECORDED;
+  return a.geo_status === "private_ip" ? `${a.ip_address} (local/private network)` : a.ip_address;
 }
 
 export function PeriodFilter({ value, onChange }: { value: Period; onChange: (p: Period) => void }) {
@@ -110,7 +124,7 @@ export function AccountDirectory({ role, onlySuspended = false }: { role: "bidde
             <table className="w-full min-w-[900px] text-sm">
               <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
                 <tr>
-                  {["Name", "Email", "Registration date", "Time", "Location (approx.)", admins ? "Auctions (created / published / completed)" : "IP address",
+                  {["Name", "Email", "Registration date", "Time", "Location (approx.)", admins ? "Registration IP · auctions (created / published / completed)" : "Registration IP",
                     "Last sign-in", "Method", "Status", "Actions"].map((h) => <th key={h} scope="col" className="px-3 py-2 font-medium">{h}</th>)}
                 </tr>
               </thead>
@@ -123,7 +137,8 @@ export function AccountDirectory({ role, onlySuspended = false }: { role: "bidde
                     <td className="whitespace-nowrap px-3 py-2">{new Date(a.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</td>
                     <td className="px-3 py-2">{location(a)}</td>
                     <td className="px-3 py-2 tabular-nums">
-                      {admins ? `${a.auctions_created} / ${a.auctions_published} / ${a.auctions_completed}` : (a.ip_address ?? "Unavailable")}
+                      {ipText(a)}
+                      {admins && <span className="block text-xs text-muted-foreground">Auctions {a.auctions_created} / {a.auctions_published} / {a.auctions_completed}</span>}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2">{a.last_sign_in_at ? formatDateTime(a.last_sign_in_at) : "Never"}</td>
                     <td className="px-3 py-2 capitalize">{a.auth_method}</td>
@@ -220,7 +235,7 @@ function AccountDetail({ id, onClose }: { id: string; onClose: () => void }) {
               <dt className="text-muted-foreground">Registered</dt><dd>{formatDateTime(data.created_at)}</dd>
               <dt className="text-muted-foreground">Last sign-in</dt><dd>{data.last_sign_in_at ? formatDateTime(data.last_sign_in_at) : "Never"}</dd>
               <dt className="text-muted-foreground">Sign-in method</dt><dd className="capitalize">{data.auth_method}</dd>
-              <dt className="text-muted-foreground">Registration IP</dt><dd>{data.ip_address ?? "Unavailable"}</dd>
+              <dt className="text-muted-foreground">Registration IP</dt><dd>{ipText(data)}</dd>
               <dt className="text-muted-foreground">Location (approx.)</dt><dd>{location(data)}</dd>
               <dt className="text-muted-foreground">Status</dt><dd><StatusPill suspended={data.is_suspended} />{data.suspension_reason && <span className="ml-2 text-muted-foreground">{data.suspension_reason}</span>}</dd>
               {data.role === "admin"

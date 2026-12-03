@@ -156,3 +156,37 @@
 @media (prefers-reduced-motion: reduce) {
   .image-skeleton { animation: none; }
 }
+
+/* Bid success celebration: golden badge, white tick drawn on, light confetti, two party poppers. */
+.celebrate-badge { animation: celebrate-pop 520ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
+.celebrate-tick { stroke-dasharray: 64; stroke-dashoffset: 64; animation: celebrate-draw 480ms 360ms ease-out forwards; }
+.celebrate-confetti span {
+  position: absolute; top: 45%; width: 6px; height: 10px; border-radius: 1px; opacity: 0;
+  animation: celebrate-confetti 1.6s ease-out forwards;
+}
+.celebrate-popper {
+  position: absolute; top: 50%; width: 46px; height: 46px; opacity: 0;
+  background:
+    radial-gradient(circle, var(--brass) 0 3px, transparent 4px) 0 0 / 14px 14px,
+    radial-gradient(circle, #f5d061 0 2px, transparent 3px) 7px 7px / 14px 14px;
+  border-radius: 9999px; animation: celebrate-burst 900ms 250ms ease-out forwards;
+}
+.celebrate-popper-left { left: calc(50% - 100px); }
+.celebrate-popper-right { left: calc(50% + 54px); }
+@keyframes celebrate-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes celebrate-draw { to { stroke-dashoffset: 0; } }
+@keyframes celebrate-confetti {
+  0% { opacity: 0; transform: translate(0, 0) rotate(0); }
+  10% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), -70px) rotate(var(--r)); }
+}
+@keyframes celebrate-burst {
+  0% { opacity: 0; transform: translateY(-50%) scale(0.2); }
+  40% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-50%) scale(1.25); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .celebrate-badge { animation: none; }
+  .celebrate-tick { animation: none; stroke-dashoffset: 0; }
+  .celebrate-confetti, .celebrate-popper { display: none; }
+}

@@ -23,6 +23,7 @@ export function AuctionCard({ auction, priority = false }: { auction: AuctionPub
           images={images}
           label={auction.title}
           priority={priority}
+          href={href}
           // Card widths: 4 columns ≈ 270px (xl), 3 ≈ 340px (lg), 2 = 50vw (sm), full width on phones.
           sizes="(min-width: 1280px) 270px, (min-width: 1024px) 340px, (min-width: 640px) 50vw, 100vw"
           className="absolute inset-0"

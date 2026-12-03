@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -21,6 +22,7 @@ export function AppHeader() {
   const router = useRouter();
   const { data: me, isPending, error: meError } = useMe();
   const [signingOut, setSigningOut] = useState(false);
+  const queryClient = useQueryClient();
 
   // An account suspended while signed in: every API call is refused by FastAPI, so end the session here too.
   useEffect(() => {
@@ -46,8 +48,12 @@ export function AppHeader() {
       toast.error("Could not sign out. Please try again.");
       return;
     }
-    router.replace("/login");
-    router.refresh();
+    // Every role (User, Admin, Owner) leaves to the public landing page. Clear cached private
+    // data, then do a FULL navigation so no authenticated React state survives. (A client-side
+    // replace to /login could reach the proxy before the cookie was cleared, which then
+    // redirected the "still signed-in" visitor to /marketplace.)
+    queryClient.clear();
+    window.location.replace("/");
   }
 
   return (

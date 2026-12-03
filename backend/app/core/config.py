@@ -81,6 +81,10 @@ class Settings(BaseSettings):
 
     # --- Client IP behind a reverse proxy (e.g. Render: 1). 0 = use the socket peer. ---
     trusted_proxy_hops: int = 0
+    # A header set (and overwritten) by the edge proxy in front of the API, trusted for the client IP
+    # instead of X-Forwarded-For. Render public web services sit behind Cloudflare: use CF-Connecting-IP.
+    # Empty = not used. Only set this when every request reaches the API through that proxy.
+    trusted_client_ip_header: str = ""
     # --- Approximate registration location from IP (city/region/country only) ---
     geoip_enabled: bool = True
     geoip_url: str = "https://ipapi.co/{ip}/json/"

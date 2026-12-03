@@ -37,24 +37,40 @@ BAN_DURATION = "876000h"  # ~100 years; lifted on activation
 
 
 # --------------------------------------------------------------------- IP ---
-def client_ip(request: Request, trusted_hops: int) -> str | None:
-    """The client IP as observed by the backend.
+def client_ip(request: Request, trusted_hops: int, trusted_header: str = "") -> str | None:
+    """The client IP as observed by the backend (IPv4 or IPv6, normalised).
 
-    With `trusted_hops` = 0 the socket peer is used and forwarded headers are
-    ignored (they are client-controlled). Behind N trusted proxies (Render: 1),
-    the N-th address from the RIGHT of X-Forwarded-For is the one our own proxy
-    appended, so entries a client forged on the left are never used.
+    Order of trust (all configured explicitly, never automatic):
+      1. `trusted_header` (e.g. CF-Connecting-IP on Render, which Cloudflare overwrites on every
+         request, so a caller cannot forge it);
+      2. with `trusted_hops` = N > 0, the N-th address from the RIGHT of X-Forwarded-For (the one
+         our own proxy appended; entries a client forged on the left are never used);
+      3. otherwise the socket peer. Forwarded headers are ignored by default.
     """
+    if trusted_header:
+        value = request.headers.get(trusted_header, "").strip()
+        return _normalise(value) if value else None
     if trusted_hops > 0:
         chain = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
         if len(chain) >= trusted_hops:
             candidate = chain[-trusted_hops]
             try:
-                return str(ipaddress.ip_address(candidate))
+                return _normalise(candidate)
             except ValueError:
                 return None
         return None
-    return request.client.host if request.client else None
+    return _normalise(request.client.host) if request.client else None
+
+
+def _normalise(value: str) -> str | None:
+    """Canonical IPv4/IPv6 text; IPv4-mapped IPv6 (::ffff:a.b.c.d) becomes plain IPv4."""
+    try:
+        addr = ipaddress.ip_address(value)
+    except ValueError:
+        return None
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
+        addr = addr.ipv4_mapped
+    return str(addr)
 
 
 async def geolocate(settings: Settings, ip: str | None) -> dict:
@@ -89,11 +105,10 @@ async def capture_registration(session: AsyncSession, settings: Settings, reques
     if await session.scalar(text("select 1 from public.registration_context where user_id=:u"), {"u": user_id}):
         return {"recorded": False, "reason": "already_recorded"}
     if datetime.now(UTC) - created_at > REGISTRATION_CAPTURE_WINDOW:
-        await session.execute(text("""insert into public.registration_context (user_id, geo_status)
-                                       values (:u, 'not_captured') on conflict do nothing"""), {"u": user_id})
-        await session.commit()
+        # Too long after sign-up: today's IP is not the registration IP. Record nothing rather than
+        # something misleading; the dashboard shows "Not recorded at registration".
         return {"recorded": False, "reason": "outside_registration_window"}
-    ip = client_ip(request, settings.trusted_proxy_hops)
+    ip = client_ip(request, settings.trusted_proxy_hops, settings.trusted_client_ip_header)
     geo = await geolocate(settings, ip)
     await session.execute(text(
         """insert into public.registration_context (user_id, ip_address, city, region, country, geo_status, geo_source)

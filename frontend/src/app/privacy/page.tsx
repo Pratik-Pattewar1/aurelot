@@ -14,11 +14,13 @@ export default function PrivacyPage() {
       <section className="grid gap-2">
         <h2 className="font-heading text-xl">Sign-up IP address and approximate location</h2>
         <p>
-          When you create an account, our server records the IP address it observes for your first request and looks up an
-          approximate city, region and country from it using the third-party service ipapi.co. We never request GPS location
-          or a street address. If the lookup fails, no location is recorded. This information is visible only to the platform
-          owner and is used for security, fraud prevention and aggregate statistics. It is kept for as long as your account
-          exists and is deleted with it.
+          When you create an account, our server records the IP address it observes on your first signed-in request (within
+          two hours of registering), together with the registration time, and looks up an approximate city, region and
+          country from it using the third-party service ipapi.co (only the IP address is sent). We never request GPS
+          location or a street address, and an IP-based location is only approximate. If the lookup fails, the IP address
+          is kept and no location is recorded. We use this information for security, account management and abuse
+          prevention; it is visible only to the platform owner, never to other users or administrators. It is kept for as
+          long as your account exists and is deleted with it.
         </p>
       </section>
       <section className="grid gap-2">

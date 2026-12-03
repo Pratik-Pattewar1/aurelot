@@ -8,7 +8,10 @@ router = APIRouter(tags=["account"])
 
 
 @router.get("/me", response_model=UserProfile, summary="The signed-in user's profile and role")
-async def read_me(user: CurrentUserDep) -> UserProfile:
+async def read_me(user: CurrentUserDep, session: SessionDep, request: Request) -> UserProfile:
+    # The first authenticated request after sign-up records the registration IP server-side, so the
+    # capture never depends on a separate frontend call (idempotent; nothing for older accounts).
+    await accounts.capture_registration(session, request.app.state.settings, request, user.id, user.created_at)
     return UserProfile(
         id=user.id,
         email=user.email,

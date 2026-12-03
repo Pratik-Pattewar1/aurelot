@@ -1,7 +1,6 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -20,7 +19,6 @@ const ROLE = { bidder: "User", admin: "Admin", owner: "Owner" } as const;
 
 export function AccountPanel() {
   const { data: me, isPending } = useMe();
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   if (isPending || !me) return <Skeleton className="h-40 rounded-2xl" />;
@@ -31,8 +29,7 @@ export function AccountPanel() {
       await authedApi("/me", { method: "DELETE" });
       await getSupabaseBrowserClient().auth.signOut();
       toast.success("Your account has been deleted");
-      router.replace("/marketplace");
-      router.refresh();
+      window.location.replace("/"); // public landing page, no authenticated state survives
     } catch (e) {
       setOpen(false);
       toast.error(e instanceof ApiError ? e.message : "Could not delete the account");

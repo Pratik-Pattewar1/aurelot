@@ -66,6 +66,21 @@ async def activate(user_id: UUID, owner: OwnerDep, session: SessionDep, request:
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.get("/diagnostics/client-ip", summary="What the backend observes as YOUR IP (verify proxy settings after deploying)")
+async def client_ip_diagnostics(_: OwnerDep, request: Request) -> dict:
+    s = request.app.state.settings
+    return {
+        "resolved_client_ip": accounts.client_ip(request, s.trusted_proxy_hops, s.trusted_client_ip_header),
+        "socket_peer": request.client.host if request.client else None,
+        "x_forwarded_for": request.headers.get("x-forwarded-for"),
+        "cf_connecting_ip": request.headers.get("cf-connecting-ip"),
+        "true_client_ip": request.headers.get("true-client-ip"),
+        "trusted_proxy_hops": s.trusted_proxy_hops,
+        "trusted_client_ip_header": s.trusted_client_ip_header or None,
+        "hint": "resolved_client_ip should equal your public IP. On Render set TRUSTED_CLIENT_IP_HEADER=CF-Connecting-IP.",
+    }
+
+
 @router.get("/admin-activity", summary="Per-admin auction activity")
 async def admin_activity(_: OwnerDep, session: SessionDep) -> list[dict]:
     return await accounts.admin_activity(session)
