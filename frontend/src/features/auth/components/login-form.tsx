@@ -8,7 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AccountTypeTabs, destinationFor, type AccountType } from "@/features/auth/account-type";
+import { AccountTypeTabs, destinationFor, roleMismatch, type AccountType } from "@/features/auth/account-type";
 import { safeNextPath } from "@/features/auth/safe-next-path";
 import { ApiError } from "@/lib/api/client";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -48,8 +48,16 @@ export function LoginForm() {
     }
 
     try {
-      // The role is verified by FastAPI; the selected tab never grants anything.
-      const { path } = await destinationFor(safeNextPath(searchParams.get("next")), searchParams.has("next"));
+      // The role is verified by FastAPI; the selected option never grants anything. A mismatch
+      // (e.g. a User choosing "Sign in as Admin") ends the session immediately.
+      const { path, role } = await destinationFor(safeNextPath(searchParams.get("next")), searchParams.has("next"));
+      const mismatch = roleMismatch(tab, role);
+      if (mismatch) {
+        await getSupabaseBrowserClient().auth.signOut();
+        setPending(false);
+        setError(mismatch);
+        return;
+      }
       router.replace(path);
       router.refresh();
     } catch (e) {
@@ -63,7 +71,7 @@ export function LoginForm() {
 
   return (
     <form onSubmit={onSubmit} className="grid gap-5" noValidate={false}>
-      <AccountTypeTabs value={tab} onChange={setTab} />
+      <AccountTypeTabs value={tab} onChange={setTab} mode="signin" />
       {(error || callbackError) && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>

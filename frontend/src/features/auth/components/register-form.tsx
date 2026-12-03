@@ -86,7 +86,7 @@ export function RegisterForm() {
 
   return (
     <form onSubmit={onSubmit} className="grid gap-5">
-      <AccountTypeTabs value={type} onChange={setType} />
+      <AccountTypeTabs value={type} onChange={setType} mode="register" />
       <p className="-mt-2 text-xs text-muted-foreground">
         {type === "admin"
           ? "Admins create and manage their own auctions. Admin accounts cannot place bids."

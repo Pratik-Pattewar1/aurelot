@@ -156,14 +156,22 @@ async def status(session: AsyncSession, settings: Settings) -> dict:
         recent = (await session.execute(text(
             """select occurred_at, model, status, retry_after_s, quota_id from public.ai_usage
                where provider=:p and status not in ('ok','cache_hit') order by id desc limit 5"""), {"p": provider})).mappings().all()
-        percent = round(n * 100 / limit, 1) if limit else None
         hdr = extra["provider_headers"]
+        app_requests = n
+        if source == "provider_reported" and hdr and hdr["rl_remaining_requests"] is not None:
+            # GroqCloud's own count for the whole organisation (x-ratelimit-limit/remaining-requests = RPD),
+            # as of its latest response. More complete than counting only this app's requests.
+            n = max(limit - hdr["rl_remaining_requests"], 0)
+        percent = round(n * 100 / limit, 1) if limit else None
         out.append({
             "provider": provider, "label": "Google Gemini" if provider == "gemini" else "GroqCloud", "role": role,
             "configured": configured,
-            "window": ("Today, Pacific time (requests-per-day reset at midnight Pacific, documented by Google)"
-                       if provider == "gemini" else "Rolling last 24 hours (GroqCloud replenishes its daily limit continuously)"),
-            "requests_used": n, "daily_request_limit": limit, "limit_source": source,
+            "window": ("Per day, Pacific time (Google documents requests-per-day resets at midnight Pacific)"
+                       if provider == "gemini" else
+                       "Requests per day (RPD) as reported by GroqCloud; it replenishes continuously, so the provider's "
+                       "reset timer is the time until the daily allowance is fully restored"),
+            "requests_used": n, "app_requests_in_window": app_requests,
+            "daily_request_limit": limit, "limit_source": source,
             "remaining": (max(limit - n, 0) if limit else None), "percent": percent, "level": level(percent),
             "next_reset": next_gemini_reset(now) if provider == "gemini" else None,
             "provider_reset_timer": hdr["rl_reset_requests"] if hdr else None,

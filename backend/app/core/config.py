@@ -133,7 +133,10 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        origins = [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        if self.app_env == "development" and "http://localhost:3001" not in origins:
+            origins.append("http://localhost:3001")  # local verification server only; never in production
+        return origins
 
 
 @lru_cache

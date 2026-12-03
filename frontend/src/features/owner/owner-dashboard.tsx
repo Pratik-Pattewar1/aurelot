@@ -112,14 +112,14 @@ export function OwnerDashboard() {
         ))}
       </nav>
 
-      {section === "users" ? <SectionCard title="Registered Users" note="Owner-only directory. Registration IP and approximate location are never visible to other roles."><AccountDirectory role="bidder" /></SectionCard>
-      : section === "admins" ? <SectionCard title="Registered Admins" note="Every admin manages only their own auctions."><AccountDirectory role="admin" /></SectionCard>
+      {section === "users" ? <SectionCard title="Registered Users" note="Owner-only directory. Registration IP and approximate location are never visible to other roles."><AccountDirectory key="users" role="bidder" /></SectionCard>
+      : section === "admins" ? <SectionCard title="Registered Admins" note="Every admin manages only their own auctions."><AccountDirectory key="admins" role="admin" /></SectionCard>
       : section === "admin-activity" ? <SectionCard title="Admin Activity" note="Auction counts per administrator (including the Owner's own listings)."><AdminActivity /></SectionCard>
       : section === "quotas" ? <SectionCard title="API Quota Monitoring" note="Percentages appear only when a real daily limit is known. Updates every minute."><QuotaMonitor /></SectionCard>
       : section === "suspensions" ? (
         <SectionCard title="Account Suspension Management" note="Suspended accounts are signed out, blocked from signing in and refused by every protected API. Find accounts to suspend under Registered Users / Registered Admins.">
-          <h3 className="font-medium">Suspended users</h3><AccountDirectory role="bidder" onlySuspended />
-          <h3 className="font-medium">Suspended admins</h3><AccountDirectory role="admin" onlySuspended />
+          <h3 className="font-medium">Suspended users</h3><AccountDirectory key="suspended-users" role="bidder" onlySuspended />
+          <h3 className="font-medium">Suspended admins</h3><AccountDirectory key="suspended-admins" role="admin" onlySuspended />
         </SectionCard>)
       : section === "audit" ? <SectionCard title="Platform Activity and Audit Logs" note="Read-only view of the tamper-evident audit chain."><AuditLog /></SectionCard>
       : isPending ? <Skeleton className="h-96 rounded-2xl" /> : error ? <ErrorState error={error} onRetry={() => refetch()} /> : (
@@ -213,6 +213,8 @@ function AiSection({ ai, days }: { ai: Overview["ai"]; days: number }) {
   return (
     <section className="grid gap-4 rounded-2xl bg-card p-6 ring-1 ring-foreground/10" aria-labelledby="ai-title">
       <h2 id="ai-title" className="flex items-center gap-2 font-heading text-xl"><Bot className="size-5 text-brass" aria-hidden /> AI providers and usage</h2>
+
+      <QuotaMonitor />
 
       <div className="grid gap-3 md:grid-cols-2">
         {ai.providers.map((p) => (

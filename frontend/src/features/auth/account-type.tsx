@@ -14,10 +14,13 @@ export type AccountType = "user" | "admin";
  * owner). On SIGN-IN it is cosmetic: the destination always comes from the role that
  * FastAPI reports for the account.
  */
-export function AccountTypeTabs({ value, onChange }: { value: AccountType; onChange: (v: AccountType) => void }) {
+export function AccountTypeTabs({ value, onChange, mode }: {
+  value: AccountType; onChange: (v: AccountType) => void; mode: "signin" | "register";
+}) {
+  const verb = mode === "signin" ? "Sign in as" : "Create account as";
   const options = [
-    { v: "user" as const, label: "Continue as User", hint: "Browse and place sealed bids", icon: Gavel },
-    { v: "admin" as const, label: "Continue as Admin", hint: "Create and run your own auctions", icon: ShieldCheck },
+    { v: "user" as const, label: `${verb} User`, hint: "Browse and place sealed bids", icon: Gavel },
+    { v: "admin" as const, label: `${verb} Admin`, hint: "Create and run your own auctions", icon: ShieldCheck },
   ];
   return (
     <div role="radiogroup" aria-label="Account type" className="grid grid-cols-2 gap-2">
@@ -39,6 +42,17 @@ export function AccountTypeTabs({ value, onChange }: { value: AccountType; onCha
       ))}
     </div>
   );
+}
+
+/**
+ * Does the account's TRUSTED role (from FastAPI) match the sign-in option the person chose?
+ * Returns an error message when it does not. The Owner may use either option.
+ */
+export function roleMismatch(selected: AccountType, role: UserProfile["role"]): string | null {
+  if (role === "owner") return null;
+  if (selected === "admin" && role !== "admin") return "This is a User account. Choose “Sign in as User”.";
+  if (selected === "user" && role === "admin") return "This is an Admin account. Choose “Sign in as Admin”.";
+  return null;
 }
 
 /** Where to go after sign-in, decided by the TRUSTED role from FastAPI (never by the chosen tab). */

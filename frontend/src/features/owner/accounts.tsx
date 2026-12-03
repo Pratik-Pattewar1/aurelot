@@ -1,11 +1,13 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, Eye, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { Pagination } from "@/components/pagination";
 import { EmptyState, ErrorState } from "@/components/query-state";
+import { Input } from "@/components/ui/input";
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
@@ -19,6 +21,7 @@ import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export type Period = "7" | "30" | "90" | "all";
+const PAGE = 25;
 export const PERIODS: { value: Period; label: string }[] = [
   { value: "7", label: "Last 7 days" }, { value: "30", label: "Last 30 days" },
   { value: "90", label: "Last 90 days" }, { value: "all", label: "All time" },
@@ -65,21 +68,40 @@ function StatusPill({ suspended }: { suspended: boolean }) {
 /** Registered Users / Registered Admins directory with period filter and account actions (Owner only). */
 export function AccountDirectory({ role, onlySuspended = false }: { role: "bidder" | "admin"; onlySuspended?: boolean }) {
   const [period, setPeriod] = useState<Period>(onlySuspended ? "all" : "30");
+  const [search, setSearch] = useState("");
+  const [term, setTerm] = useState("");
+  const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<string | null>(null);
   const [action, setAction] = useState<{ kind: "suspend" | "activate"; account: Account } | null>(null);
+  const size = onlySuspended ? 200 : PAGE;
   const { data, error, isPending, refetch } = useQuery({
-    queryKey: ["owner", "accounts", role, period],
-    queryFn: () => authedApi<Directory>(`/owner/accounts?role=${role}&period=${period}&limit=200`),
+    queryKey: ["owner", "accounts", role, period, term, page],
+    queryFn: () => authedApi<Directory>(`/owner/accounts?role=${role}&period=${period}&limit=${size}&offset=${(page - 1) * size}${term ? `&q=${encodeURIComponent(term)}` : ""}`),
+    placeholderData: keepPreviousData,
   });
   const items = (data?.items ?? []).filter((a) => !onlySuspended || a.is_suspended);
   const admins = role === "admin";
+  const pages = Math.max(1, Math.ceil((data?.total ?? 0) / size));
 
   return (
     <div className="grid gap-4">
       {!onlySuspended && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <PeriodFilter value={period} onChange={setPeriod} />
-          {data && <p className="text-sm text-muted-foreground">{data.total} {admins ? "admin" : "user"}{data.total === 1 ? "" : "s"} · {data.window}</p>}
+        <div className="grid gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <PeriodFilter value={period} onChange={(p) => { setPeriod(p); setPage(1); }} />
+            <form role="search" className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setTerm(search.trim()); setPage(1); }}>
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name or email" maxLength={100}
+                     aria-label={`Search ${admins ? "admins" : "users"} by name or email`} className="h-9 w-56" />
+              <Button type="submit" size="sm" variant="outline" className="h-9">Search</Button>
+              {term && <Button type="button" size="sm" variant="ghost" className="h-9" onClick={() => { setSearch(""); setTerm(""); setPage(1); }}>Clear</Button>}
+            </form>
+          </div>
+          {data && (
+            <p className="text-sm text-muted-foreground" aria-live="polite">
+              <strong className="text-foreground">{data.total}</strong> registered {admins ? "admin" : "user"}{data.total === 1 ? "" : "s"}
+              {term && <> matching “{term}”</>} · {data.window}
+            </p>
+          )}
         </div>
       )}
       {isPending ? <Skeleton className="h-48 rounded-2xl" /> : error ? <ErrorState error={error} onRetry={() => refetch()} /> :
@@ -88,7 +110,7 @@ export function AccountDirectory({ role, onlySuspended = false }: { role: "bidde
             <table className="w-full min-w-[900px] text-sm">
               <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
                 <tr>
-                  {["Name", "Email", "Registered", "Location (approx.)", admins ? "Auctions (created / published / completed)" : "IP address",
+                  {["Name", "Email", "Registration date", "Time", "Location (approx.)", admins ? "Auctions (created / published / completed)" : "IP address",
                     "Last sign-in", "Method", "Status", "Actions"].map((h) => <th key={h} scope="col" className="px-3 py-2 font-medium">{h}</th>)}
                 </tr>
               </thead>
@@ -97,7 +119,8 @@ export function AccountDirectory({ role, onlySuspended = false }: { role: "bidde
                   <tr key={a.id}>
                     <td className="px-3 py-2 font-medium">{a.full_name || "—"}</td>
                     <td className="px-3 py-2">{a.email}</td>
-                    <td className="whitespace-nowrap px-3 py-2">{formatDateTime(a.created_at)}</td>
+                    <td className="whitespace-nowrap px-3 py-2">{new Date(a.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</td>
+                    <td className="whitespace-nowrap px-3 py-2">{new Date(a.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</td>
                     <td className="px-3 py-2">{location(a)}</td>
                     <td className="px-3 py-2 tabular-nums">
                       {admins ? `${a.auctions_created} / ${a.auctions_published} / ${a.auctions_completed}` : (a.ip_address ?? "Unavailable")}
@@ -125,6 +148,8 @@ export function AccountDirectory({ role, onlySuspended = false }: { role: "bidde
             </table>
           </div>
         )}
+      {!onlySuspended && <Pagination page={Math.min(page, pages)} pages={pages} onChange={setPage}
+                                     label={`${admins ? "Admin" : "User"} directory pages`} />}
       {detail && <AccountDetail id={detail} onClose={() => setDetail(null)} />}
       {action && <StatusDialog action={action} onClose={() => setAction(null)} />}
     </div>

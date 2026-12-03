@@ -35,8 +35,9 @@ async def account_directory(
     _: OwnerDep, session: SessionDep,
     role: Literal["bidder", "admin"] = "bidder", period: Period = "30",
     limit: Annotated[int, Query(ge=1, le=200)] = 50, offset: Annotated[int, Query(ge=0)] = 0,
+    q: Annotated[str | None, Query(max_length=100)] = None,
 ) -> dict:
-    return await accounts.directory(session, role, period, limit, offset)
+    return await accounts.directory(session, role, period, limit, offset, q)
 
 
 @router.get("/accounts/{user_id}", summary="One account with suspension/activation history")

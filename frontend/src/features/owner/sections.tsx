@@ -114,7 +114,7 @@ export function AdminActivity() {
 /* ------------------------------------------------------------ quota monitor */
 interface ProviderQuota {
   provider: "gemini" | "groq"; label: string; role: string; configured: boolean; window: string;
-  requests_used: number; daily_request_limit: number | null; limit_source: string | null; remaining: number | null;
+  requests_used: number; app_requests_in_window: number; daily_request_limit: number | null; limit_source: string | null; remaining: number | null;
   percent: number | null; level: string; next_reset: string | null; provider_reset_timer: string | null;
   provider_reported: { requests_per_day: number; remaining_requests: number; tokens_per_minute: number; remaining_tokens: number; observed_at: string } | null;
   owner_setting: { daily_request_limit: number | null; note: string | null } | null;
@@ -125,9 +125,9 @@ interface ProviderQuota {
 interface Quotas { providers: ProviderQuota[]; policy: string }
 
 const SOURCE: Record<string, string> = {
-  provider_reported: "reported by the provider (rate-limit headers)",
-  owner_configured: "configured estimate (set by the Owner)",
-  env_configured: "configured estimate (server environment)",
+  provider_reported: "reported by GroqCloud in its x-ratelimit response headers (requests per day)",
+  owner_configured: "an application-configured daily usage ceiling set by the Owner — not the provider's official quota",
+  env_configured: "an application-configured daily usage ceiling from the server environment — not the provider's official quota",
 };
 const BAR: Record<string, string> = { ok: "bg-success", warning: "bg-brass", high: "bg-orange-500", critical: "bg-destructive", exhausted: "bg-destructive" };
 const LEVEL: Record<string, string> = { ok: "Within limit", warning: "70% used", high: "85% used", critical: "95% used", exhausted: "Limit reached: AI uses fallbacks", unknown: "" };
@@ -164,10 +164,14 @@ function QuotaCard({ p }: { p: ProviderQuota }) {
         <span className={cn("text-xs font-medium", p.configured ? "text-success" : "text-muted-foreground")}>{p.configured ? "Configured" : "Not configured"}</span>
       </div>
       {pct === null ? (
-        <div className="grid gap-1">
-          <div className="h-3 rounded-full bg-muted" aria-hidden />
-          <p className="text-sm"><strong>{n(p.requests_used)}</strong> requests used · <span className="text-muted-foreground">Quota unavailable</span></p>
-          <p className="text-xs text-muted-foreground">The provider does not report this project&apos;s daily limit through its API. Enter the limit shown in its console below to enable the percentage.</p>
+        <div className="grid gap-1.5 rounded-xl bg-brass/10 p-3 ring-1 ring-brass/30" role="status">
+          <p className="flex items-center gap-1.5 text-sm font-medium"><AlertTriangle className="size-4 text-brass" aria-hidden /> Quota unavailable: no daily limit is known</p>
+          <p className="text-sm"><strong>{n(p.requests_used)}</strong> requests used in this window. No percentage is shown, because none can be calculated honestly.</p>
+          <p className="text-xs text-muted-foreground">
+            {p.provider === "gemini"
+              ? "Google does not expose this project's daily quota through the API. Set an application-configured daily usage ceiling below to enable the progress bar (the app stops calling Gemini when it is reached)."
+              : "GroqCloud has not reported its rate-limit headers yet (they arrive with the first request)."}
+          </p>
         </div>
       ) : (
         <div className="grid gap-1">
@@ -177,7 +181,10 @@ function QuotaCard({ p }: { p: ProviderQuota }) {
           </div>
           <p className="text-sm"><strong>{n(p.requests_used)} / {n(p.daily_request_limit)}</strong> requests used ({pct}%) · {n(p.remaining)} remaining
             {LEVEL[p.level] && <span className={cn("ml-2 text-xs font-medium", p.level === "ok" ? "text-success" : "text-destructive")}>{LEVEL[p.level]}</span>}</p>
-          <p className="text-xs text-muted-foreground">Limit {SOURCE[p.limit_source ?? ""] ?? ""}.</p>
+          <p className="text-xs text-muted-foreground">
+            Usage % = requests used ÷ limit × 100. The limit is {SOURCE[p.limit_source ?? ""] ?? "unknown"}.
+            {p.limit_source === "provider_reported" && p.provider_reported && ` Reading from ${formatDateTime(p.provider_reported.observed_at)}; this app sent ${n(p.app_requests_in_window)} of these in the last 24 hours.`}
+          </p>
         </div>
       )}
       <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
@@ -200,7 +207,9 @@ function QuotaCard({ p }: { p: ProviderQuota }) {
       )}
       <form className="flex flex-wrap items-end gap-2 border-t pt-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <label className="grid gap-1 text-xs">
-          <span className="text-muted-foreground">Verified daily request limit (from the provider console)</span>
+          <span className="text-muted-foreground">
+            {p.provider === "gemini" ? "Application-configured daily usage ceiling (requests/day; not Google's official quota)" : "Optional lower daily ceiling for this app (requests/day)"}
+          </span>
           <Input type="number" min={1} value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="e.g. 1000" className="h-8 w-40" />
         </label>
         <Button type="submit" size="sm" variant="outline" disabled={save.isPending}>Save limit</Button>

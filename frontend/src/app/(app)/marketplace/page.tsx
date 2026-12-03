@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { Marketplace } from "@/features/auctions/components/marketplace";
 
@@ -15,7 +16,10 @@ export default function MarketplacePage() {
           until the auction closes and the winner is revealed.
         </p>
       </header>
-      <Marketplace />
+      {/* useSearchParams() (page, filters, query in the URL) requires a Suspense boundary */}
+      <Suspense>
+        <Marketplace />
+      </Suspense>
     </div>
   );
 }

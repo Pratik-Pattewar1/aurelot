@@ -203,13 +203,18 @@ def _since(period: str) -> datetime | None:
     return None if days is None else datetime.now(UTC) - timedelta(days=days)
 
 
-async def directory(session: AsyncSession, role: str, period: str, limit: int, offset: int) -> dict:
+async def directory(session: AsyncSession, role: str, period: str, limit: int, offset: int, q: str | None = None) -> dict:
     since = _since(period)
-    where = "p.role = cast(:role as public.app_role) and (cast(:since as timestamptz) is null or p.created_at >= :since)"
-    params = {"role": role, "since": since, "limit": limit, "offset": offset}
-    rows = (await session.execute(text(f"{_DIRECTORY_SQL} where {where} order by p.created_at desc limit :limit offset :offset"),
+    where = ("p.role = cast(:role as public.app_role) and (cast(:since as timestamptz) is null or p.created_at >= :since)"
+             " and (cast(:pat as text) is null or p.full_name ilike :pat or u.email ilike :pat)")
+    pat = None
+    if q and q.strip():
+        pat = "%" + q.strip().replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_") + "%"
+    params = {"role": role, "since": since, "limit": limit, "offset": offset, "pat": pat}
+    rows = (await session.execute(text(f"{_DIRECTORY_SQL} where {where} order by p.created_at desc, p.id limit :limit offset :offset"),
                                   params)).mappings().all()
-    total = await session.scalar(text(f"select count(*) from public.profiles p where {where}"), params)
+    total = await session.scalar(text(
+        f"select count(*) from public.profiles p join auth.users u on u.id = p.id where {where}"), params)
     return {"period": period, "since": since, "total": int(total or 0), "items": [dict(r) for r in rows],
             "window": ("All registrations" if since is None else
                        f"Rolling window: the last {PERIODS[period]} x 24 hours up to now (includes today).")}

@@ -47,7 +47,8 @@ _MARKETPLACE_ORDER = """
     case a.status
       when 'live' then 0 when 'scheduled' then 1 when 'closing' then 2 else 3
     end,
-    a.end_time asc
+    a.end_time asc,
+    a.id asc  -- deterministic tie-break: listings never swap between pages
 """
 
 # Columns an admin edit may write (whitelist: never interpolate user input).
