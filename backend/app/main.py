@@ -61,6 +61,7 @@ def create_app(
         app.state.bid_cipher = build_bid_cipher(settings)
         app.state.ai = GeminiService(settings, app.state.session_factory)
         app.state.ai_rate_limiter = RateLimiter(limit=12, per_seconds=60)
+        app.state.search_rate_limiter = RateLimiter(limit=40, per_seconds=60)  # public endpoint: per client IP
         app.state.embedder = Embedder(Path(settings.embeddings_cache_dir), enabled=settings.embeddings_enabled)
         if not app.state.ai.configured:
             logging.getLogger("app").warning("GEMINI_API_KEY not set: AI features use deterministic fallbacks")

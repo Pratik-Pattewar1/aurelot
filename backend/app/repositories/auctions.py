@@ -26,7 +26,10 @@ _PUBLIC_COLUMNS = f"""
     case when a.show_bid_count
          then (select count(*) from public.bids b where b.auction_id = a.id)
     end as bid_count,
-    {_PRIMARY_IMAGE}
+    {_PRIMARY_IMAGE},
+    (select coalesce(array_agg(x.storage_path), '{{}}') from (
+       select i2.storage_path from public.auction_images i2 where i2.auction_id = a.id
+       order by i2.is_primary desc, i2.sort_order, i2.created_at limit 5) x) as image_paths
 """
 
 _ADMIN_COLUMNS = f"""

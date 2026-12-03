@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { EmptyState, ErrorState } from "@/components/query-state";
@@ -22,10 +23,11 @@ export function Marketplace() {
   const [status, setStatus] = useState<AuctionStatus | undefined>();
   const { data, error, isPending, refetch, isFetching } = useAuctions(status);
   const [searching, setSearching] = useState(false);
+  const qc = useQueryClient();
 
   return (
     <section className="grid gap-6">
-      <SmartSearch onActiveChange={setSearching} />
+      <SmartSearch onActiveChange={setSearching} onClear={() => { setStatus(undefined); void qc.invalidateQueries({ queryKey: ["auctions"] }); }} />
       {!searching && (
       <>
       <div className="flex flex-wrap items-center justify-between gap-3">

@@ -21,7 +21,10 @@ _PUBLIC = """
     a.start_time, a.end_time, a.status::text as status, a.created_at,
     case when a.show_bid_count then (select count(*) from public.bids b where b.auction_id = a.id) end as bid_count,
     (select i.storage_path from public.auction_images i where i.auction_id = a.id
-     order by i.is_primary desc, i.sort_order, i.created_at limit 1) as primary_image_path
+     order by i.is_primary desc, i.sort_order, i.created_at limit 1) as primary_image_path,
+    (select coalesce(array_agg(x.storage_path), '{}') from (
+       select i2.storage_path from public.auction_images i2 where i2.auction_id = a.id
+       order by i2.is_primary desc, i2.sort_order, i2.created_at limit 5) x) as image_paths
 """
 
 
@@ -61,6 +64,7 @@ def _filters(p: ParsedQuery) -> tuple[str, dict]:
 def _hit(row, storage: StorageClient, relevance: float | None) -> SearchHit:
     data = dict(row)
     path = data.pop("primary_image_path", None)
+    data["image_urls"] = [storage.public_url(x) for x in (data.pop("image_paths", None) or [])]
     data.pop("similarity", None)
     data.pop("rank", None)
     data["primary_image_url"] = storage.public_url(path) if path else None

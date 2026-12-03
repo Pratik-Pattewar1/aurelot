@@ -17,3 +17,15 @@ export async function authedApi<T>(path: string, init?: Parameters<typeof apiFet
   }
   return apiFetch<T>(path, { ...init, token });
 }
+
+/** Public endpoint call: attaches the access token when signed in, works without one. */
+export async function optionalAuthApi<T>(path: string, init?: Parameters<typeof apiFetch>[1]): Promise<T> {
+  const { data } = await getSupabaseBrowserClient().auth.getSession();
+  return apiFetch<T>(path, { ...init, token: data.session?.access_token ?? null });
+}
+
+/** True when the browser holds a Supabase session (not a proof of identity; FastAPI verifies). */
+export async function hasSession(): Promise<boolean> {
+  const { data } = await getSupabaseBrowserClient().auth.getSession();
+  return Boolean(data.session);
+}

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 
-import { authedApi } from "@/lib/api/browser";
+import { authedApi, optionalAuthApi } from "@/lib/api/browser";
 import type { AuctionPublic, AuctionPublicDetail, AuctionStatus, Page } from "@/lib/api/types";
 
 export function useAuctions(status?: AuctionStatus) {
@@ -11,7 +11,7 @@ export function useAuctions(status?: AuctionStatus) {
     queryFn: () => {
       const params = new URLSearchParams({ limit: "48" });
       if (status) params.set("status", status);
-      return authedApi<Page<AuctionPublic>>(`/auctions?${params}`);
+      return optionalAuthApi<Page<AuctionPublic>>(`/auctions?${params}`);
     },
   });
 }

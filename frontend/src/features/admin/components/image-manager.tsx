@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { ImageCarousel } from "@/components/image-carousel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
@@ -64,6 +65,17 @@ export function ImageManager({ auction }: { auction: AuctionAdminDetail }) {
           <AlertTitle>Image storage is not configured</AlertTitle>
           <AlertDescription>The server administrator must set SUPABASE_SECRET_KEY in backend/.env.</AlertDescription>
         </Alert>
+      )}
+
+      {auction.images.length > 1 && (
+        // Preview exactly as bidders will browse it (arrows, dots, swipe); management grid below is unchanged.
+        <ImageCarousel
+          images={auction.images.map((img, i) => ({ url: img.url, alt: img.alt_text || `${auction.title}, photo ${i + 1}` }))}
+          label={`${auction.title} photos`}
+          sizes="(min-width: 1024px) 360px, 90vw"
+          imageClassName="object-contain"
+          className="aspect-[4/3] rounded-xl bg-muted ring-1 ring-foreground/10"
+        />
       )}
 
       {auction.images.length > 0 && (

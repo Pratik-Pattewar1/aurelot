@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { RegisterForm } from "@/features/auth/components/register-form";
 
@@ -13,7 +14,10 @@ export default function RegisterPage() {
           New accounts join as bidders. Administrator access is granted separately.
         </p>
       </div>
-      <RegisterForm />
+      {/* useSearchParams() (return URL) requires a Suspense boundary */}
+      <Suspense>
+        <RegisterForm />
+      </Suspense>
     </div>
   );
 }

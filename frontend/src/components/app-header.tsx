@@ -7,7 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { Brand } from "@/components/brand";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/features/auth/hooks/use-me";
 import { NotificationBell } from "@/features/bidding/components/notification-bell";
@@ -77,9 +77,16 @@ export function AppHeader() {
             </div>
           ) : null}
           {me && <NotificationBell />}
-          <Button variant="ghost" size="sm" onClick={signOut} disabled={signingOut}>
-            <LogOut aria-hidden /> <span className="hidden sm:inline">Sign out</span>
-          </Button>
+          {me ? (
+            <Button variant="ghost" size="sm" onClick={signOut} disabled={signingOut}>
+              <LogOut aria-hidden /> <span className="hidden sm:inline">Sign out</span>
+            </Button>
+          ) : !isPending ? (
+            <>
+              <Link href={`/login?next=${encodeURIComponent(pathname)}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Sign in</Link>
+              <Link href={`/register?next=${encodeURIComponent(pathname)}`} className={buttonVariants({ size: "sm", className: "hidden sm:inline-flex" })}>Create account</Link>
+            </>
+          ) : null}
         </div>
       </div>
     </header>

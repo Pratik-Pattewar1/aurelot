@@ -31,8 +31,12 @@ def test_me_with_garbage_token_is_401(client):
     assert response.status_code == 401
 
 
-def test_auctions_require_authentication(client):
-    assert client.get("/api/v1/auctions").status_code == 401
+def test_marketplace_list_is_public_but_details_require_sign_in(client):
+    # The unit-test DB URL is unreachable, so a public endpoint answers 503 (not 401).
+    assert client.get("/api/v1/auctions").status_code != 401
+    assert client.get("/api/v1/search?q=camera").status_code != 401
+    import uuid as _uuid
+    assert client.get(f"/api/v1/auctions/{_uuid.uuid4()}").status_code == 401
 
 
 def test_admin_routes_reject_bidders(client):

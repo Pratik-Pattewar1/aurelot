@@ -1,7 +1,7 @@
 import { Clock, Lock, Users } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 
+import { ImageCarousel } from "@/components/image-carousel";
 import type { AuctionPublic } from "@/lib/api/types";
 import { formatMoney } from "@/lib/format";
 
@@ -9,36 +9,43 @@ import { Countdown } from "./countdown";
 import { StatusBadge } from "./status-badge";
 
 export function AuctionCard({ auction }: { auction: AuctionPublic }) {
+  const images = (auction.image_urls?.length ? auction.image_urls : auction.primary_image_url ? [auction.primary_image_url] : [])
+    .map((url, i) => ({ url, alt: i === 0 ? auction.title : `${auction.title}, photo ${i + 1}` }));
+  const href = `/auctions/${auction.id}`;
   return (
-    <Link
-      href={`/auctions/${auction.id}`}
-      className="group relative flex flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/10 transition-all hover:-translate-y-0.5 hover:shadow-lg hover:ring-brass/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+    // Stretched-link card: the title link covers the card; carousel controls sit above it (z-20),
+    // so arrows and dots never navigate and no interactive element is nested inside a link.
+    <article
+      className="group relative flex flex-col overflow-hidden rounded-2xl bg-card ring-1 ring-foreground/10 transition-all hover:-translate-y-0.5 hover:shadow-lg hover:ring-brass/50 focus-within:ring-2 focus-within:ring-ring motion-reduce:transition-none motion-reduce:hover:translate-y-0"
     >
       <div className="relative aspect-[4/3] overflow-hidden bg-gradient-to-br from-primary/90 to-primary">
-        {auction.primary_image_url ? (
-          <Image
-            src={auction.primary_image_url}
-            alt=""
-            fill
-            sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw"
-            className="object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
-          />
-        ) : (
-          <>
-            <div
-              aria-hidden
-              className="absolute inset-0 opacity-[0.07] [background-image:repeating-linear-gradient(45deg,currentColor_0_1px,transparent_1px_12px)] text-primary-foreground"
-            />
-            <span className="absolute inset-x-5 bottom-4 font-heading text-3xl leading-none text-primary-foreground/90">
-              {auction.category}
-            </span>
-          </>
-        )}
-        <StatusBadge status={auction.status} className="absolute left-4 top-4 bg-background/90 backdrop-blur" />
+        <ImageCarousel
+          images={images}
+          label={auction.title}
+          sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw"
+          className="absolute inset-0"
+          imageClassName="transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
+          fallback={
+            <>
+              <div
+                aria-hidden
+                className="absolute inset-0 opacity-[0.07] [background-image:repeating-linear-gradient(45deg,currentColor_0_1px,transparent_1px_12px)] text-primary-foreground"
+              />
+              <span className="absolute inset-x-5 bottom-4 font-heading text-3xl leading-none text-primary-foreground/90">
+                {auction.category}
+              </span>
+            </>
+          }
+        />
+        <StatusBadge status={auction.status} className="pointer-events-none absolute left-4 top-4 z-10 bg-background/90 backdrop-blur" />
       </div>
 
       <div className="flex flex-1 flex-col gap-3 p-5">
-        <h3 className="line-clamp-2 text-base font-semibold leading-snug">{auction.title}</h3>
+        <h3 className="line-clamp-2 text-base font-semibold leading-snug">
+          <Link href={href} className="focus-visible:outline-none after:absolute after:inset-0 after:z-0 after:content-['']">
+            {auction.title}
+          </Link>
+        </h3>
         {auction.item_condition && (
           <p className="text-xs text-muted-foreground">{auction.item_condition}</p>
         )}
@@ -69,6 +76,6 @@ export function AuctionCard({ auction }: { auction: AuctionPublic }) {
         <Lock className="size-3" aria-hidden />
         Bids stay sealed until close
       </div>
-    </Link>
+    </article>
   );
 }

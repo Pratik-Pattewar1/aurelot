@@ -35,6 +35,7 @@ export interface AuctionPublic {
   status: AuctionStatus;
   bid_count: number | null;
   primary_image_url: string | null;
+  image_urls?: string[];
   created_at: string;
 }
 

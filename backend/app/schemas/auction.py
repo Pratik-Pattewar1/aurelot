@@ -46,6 +46,7 @@ class AuctionPublic(BaseModel):
         default=None, description="Number of sealed bids; null when hidden by the admin."
     )
     primary_image_url: str | None = None
+    image_urls: list[str] = Field(default_factory=list, description="Up to 5 photo URLs, cover first")
     created_at: datetime
 
 

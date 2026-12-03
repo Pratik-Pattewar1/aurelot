@@ -1,9 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+import { safeNextPath } from "@/features/auth/safe-next-path";
 import { env } from "@/lib/env";
 
-const PROTECTED_PREFIXES = ["/marketplace", "/auctions", "/admin"];
+// /marketplace is PUBLIC. Opening an auction (details, bidding) or admin requires sign-in.
+const PROTECTED_PREFIXES = ["/auctions", "/admin"];
 const GUEST_ONLY_PREFIXES = ["/login", "/register"];
 
 const matches = (path: string, prefixes: string[]) =>
@@ -49,9 +51,8 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (signedIn && matches(path, GUEST_ONLY_PREFIXES)) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/marketplace";
-    url.search = "";
+    // Already signed in: honour a safe internal return URL, else go to the marketplace.
+    const url = new URL(safeNextPath(request.nextUrl.searchParams.get("next")), request.nextUrl.origin);
     return copyCookies(response, NextResponse.redirect(url));
   }
 

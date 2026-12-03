@@ -40,6 +40,7 @@ def _admin_summary(row: RowMapping, storage: StorageClient) -> AuctionAdmin:
     data = dict(row)
     path = data.pop("primary_image_path", None)
     data["primary_image_url"] = storage.public_url(path) if path else None
+    data.pop("image_paths", None)
     return AuctionAdmin.model_validate(data)
 
 

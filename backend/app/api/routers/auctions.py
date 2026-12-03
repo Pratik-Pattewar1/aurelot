@@ -1,6 +1,7 @@
-"""Marketplace endpoints for signed-in users (bidders and admins).
+"""Marketplace endpoints.
 
-Auctions are private-sale/charity listings, so browsing requires sign-in.
+Browsing the list is PUBLIC (visitors can explore before registering).
+Auction details, bidding and results require sign-in.
 """
 
 from typing import Annotated
@@ -18,7 +19,6 @@ router = APIRouter(prefix="/auctions", tags=["auctions"])
 
 @router.get("", response_model=Page[AuctionPublic], summary="Browse published auctions")
 async def list_auctions(
-    _: CurrentUserDep,
     session: SessionDep,
     storage: StorageDep,
     status: Annotated[AuctionStatus | None, Query()] = None,

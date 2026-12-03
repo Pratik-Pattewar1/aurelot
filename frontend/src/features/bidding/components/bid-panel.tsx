@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Download, Lock, ShieldCheck } from "lucide-react";
+import { Copy, Download, FileText, Lock, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -26,6 +26,7 @@ import { useNow } from "@/lib/use-now";
 
 import { useMyBid, useSubmitBid } from "../api";
 import { sealBid } from "../crypto";
+import { downloadReceiptPdf } from "../receipt-pdf";
 import { downloadReceipt, loadReceipt, saveReceipt, type LocalReceipt } from "../receipt-store";
 import { ResultsPanel } from "./results-panel";
 
@@ -80,6 +81,7 @@ function Notice({ title, children }: { title: string; children: React.ReactNode 
 function LiveBidForm({ auction, bidderId }: { auction: AuctionPublicDetail; bidderId: string }) {
   const myBid = useMyBid(auction.id);
   const submit = useSubmitBid(auction.id);
+  const { data: me } = useMe();
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<number | null>(null);
@@ -159,12 +161,23 @@ function LiveBidForm({ auction, bidderId }: { auction: AuctionPublicDetail; bidd
                       onClick={() => navigator.clipboard?.writeText(server.commitment).then(() => toast.success("Receipt copied"))}>
                 <Copy aria-hidden /> Copy
               </Button>
-              {local && local.commitment === server.commitment && (
-                <Button size="sm" variant="outline" className="h-8 flex-1" onClick={() => downloadReceipt(local, auction.title)}>
-                  <Download aria-hidden /> Download
-                </Button>
-              )}
             </div>
+            {local && local.commitment === server.commitment && (
+              <div className="grid gap-1.5">
+                <Button size="sm" className="h-8" onClick={() => {
+                  downloadReceiptPdf(local, {
+                    auctionTitle: auction.title, currency: auction.currency,
+                    bidderName: me?.full_name || "Bidder", bidderEmail: me?.email ?? null,
+                  }).catch(() => toast.error("Could not generate the PDF receipt"));
+                }}>
+                  <FileText aria-hidden /> Download PDF receipt
+                </Button>
+                <button type="button" className="text-xs text-muted-foreground underline-offset-4 hover:underline"
+                        onClick={() => downloadReceipt(local, auction.title)}>
+                  <Download className="mr-1 inline size-3" aria-hidden />Verification data (JSON)
+                </button>
+              </div>
+            )}
           </div>
         </section>
       ) : null}

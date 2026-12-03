@@ -17,6 +17,7 @@ def _public(row: RowMapping, storage: StorageClient) -> AuctionPublic:
     data = dict(row)
     path = data.pop("primary_image_path", None)
     data["primary_image_url"] = storage.public_url(path) if path else None
+    data["image_urls"] = [storage.public_url(x) for x in (data.pop("image_paths", None) or [])]
     return AuctionPublic.model_validate(data)
 
 

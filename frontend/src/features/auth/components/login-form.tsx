@@ -77,7 +77,7 @@ export function LoginForm() {
 
       <p className="text-center text-sm text-muted-foreground">
         New here?{" "}
-        <Link href="/register" className="font-medium text-foreground underline-offset-4 hover:underline">
+        <Link href={searchParams.get("next") ? `/register?next=${encodeURIComponent(safeNextPath(searchParams.get("next")))}` : "/register"} className="font-medium text-foreground underline-offset-4 hover:underline">
           Create an account
         </Link>
       </p>
