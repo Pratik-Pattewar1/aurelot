@@ -146,9 +146,12 @@ def write_docs() -> None:
                   "Photos added by `backend/scripts/fix_seed_images.py` to sample listings that had none. These listings",
                   "are not demonstration-catalogue rows; their credit is recorded here. Rows marked *(illustrative)*",
                   "show the type of item, not the listed item itself (their alt text says so).", "",
-                  "Intentionally without a photo: **Original Watercolour: Monsoon over Kerala Backwaters**. It is a",
-                  "specific original artwork; no openly licensed image of a Kerala-backwaters watercolour was found, and a",
-                  "photograph of the backwaters would misrepresent the item. The listing shows a neutral 'No photo' state.", "",
+                  "Withdrawn from the public marketplace: **Original Watercolour: Monsoon over Kerala Backwaters**. It is a",
+                  "specific original artwork; repeated Openverse searches (Flickr and museum sources, CC0 / PDM / CC BY /",
+                  "CC BY-SA) found no openly licensed image of it, and a backwaters photograph or another artist's painting",
+                  "would misrepresent the item. It had no bids, so it was set to `cancelled` with a reason",
+                  "(`fix_seed_images.py unpublish seed-kerala-watercolour`, audited as `catalog.sample_unpublished`).",
+                  "The database record is kept; it no longer appears in the marketplace.", "",
                   "| Listing | Image (source page) | Source | Author | License |", "|---|---|---|---|---|"]
         for imgs in seed.values():
             for img in imgs:

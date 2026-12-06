@@ -2,6 +2,7 @@
 
     python scripts/fix_seed_images.py candidates            # search + save candidates for review
     python scripts/fix_seed_images.py apply KEY=INDEX ...    # attach the reviewed photo(s)
+    python scripts/fix_seed_images.py unpublish KEY ...      # withdraw a sample listing that has no suitable photo
 
 Only listings inserted by database/seed.sql (identified by exact title and no catalog_key)
 are eligible; user-created auctions are never touched. Photos come from the same
@@ -140,11 +141,49 @@ async def apply(picks: dict[str, int]) -> None:
     write_docs()
 
 
+UNPUBLISH_REASON = ("Withdrawn from the public marketplace: no openly licensed photograph of this specific "
+                    "original artwork is available, and an unrelated photo would misrepresent it.")
+
+
+async def unpublish(keys: list[str]) -> None:
+    """Withdraw seed sample listings that have no suitable photo (status -> cancelled; the record is kept).
+
+    Only bid-free, photo-less seed rows in a public status are eligible; the change is audited.
+    """
+    engine = create_engine(get_settings())
+    sessions = create_session_factory(engine)
+    try:
+        for key in keys:
+            title = TARGETS[key][0]
+            async with sessions() as s, unit_of_work(s):
+                row = (await s.execute(text(
+                    """select a.id, a.status::text from public.auctions a
+                       where a.title = :t and a.catalog_key is null
+                         and a.status in ('scheduled', 'live')
+                         and not exists (select 1 from public.auction_images i where i.auction_id = a.id)
+                         and not exists (select 1 from public.bids b where b.auction_id = a.id)
+                       for update"""), {"t": title})).one_or_none()
+                if row is None:
+                    print(f"skip {key}: not found, already withdrawn, has a photo or has bids")
+                    continue
+                await s.execute(text("""update public.auctions set status = 'cancelled', cancel_reason = :r
+                                        where id = :id"""), {"id": row[0], "r": UNPUBLISH_REASON})
+                await audit.record(s, actor_id=None, action="catalog.sample_unpublished", entity_type="auction",
+                                   entity_id=str(row[0]), metadata={"via": "fix_seed_images.py", "previous_status": row[1],
+                                                                    "reason": UNPUBLISH_REASON})
+            print(f"unpublished {key} ({title}); record kept as 'cancelled'")
+    finally:
+        await engine.dispose()
+    write_docs()
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")  # titles/authors may be non-ASCII (Windows console)
     if sys.argv[1:2] == ["candidates"]:
         find_candidates(sys.argv[2:])
     elif sys.argv[1:2] == ["apply"]:
         asyncio.run(apply({k: int(v) for k, v in (a.split("=") for a in sys.argv[2:])}))
+    elif sys.argv[1:2] == ["unpublish"]:
+        asyncio.run(unpublish(sys.argv[2:]))
     else:
         print(__doc__)

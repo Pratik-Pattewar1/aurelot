@@ -44,10 +44,11 @@ begin
      'Solid teak desk with three drawers, restored finish. Dimensions 120 x 60 x 75 cm. Local pickup only.',
      'Furniture', 'Restored', 900000, null,
      now() + interval '1 day', now() + interval '4 days', 'scheduled'),
+    -- Kept unpublished (draft): no openly licensed photo of this specific artwork exists (docs/ASSET_SOURCES.md).
     ('Original Watercolour: Monsoon over Kerala Backwaters',
      'Original watercolour on 300gsm cold-press paper, 40 x 30 cm, framed. Certificate of authenticity included.',
      'Art', 'New', 3000000, 4500000,
-     now() + interval '2 days', now() + interval '6 days', 'scheduled'),
+     now() + interval '2 days', now() + interval '6 days', 'draft'),
     ('Mechanical Keyboard: Custom Build (Draft)',
      'Draft listing: still being photographed. Should NOT be visible to bidders.',
      'Electronics', 'Used - Excellent', 600000, null,

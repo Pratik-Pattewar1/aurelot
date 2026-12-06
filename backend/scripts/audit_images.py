@@ -3,7 +3,7 @@
     python scripts/audit_images.py
 
 For each public auction (live / scheduled / closing / closed) via the PUBLIC API:
-  * the listing has at least one photo, or is reported as an intentional placeholder;
+  * the listing has at least one photo (a public listing without one is a problem);
   * every photo URL answers 200 with an image content type and decodes as an image;
 For demonstration listings, every catalogue photo has an allowed licence and its
 credit (source page) appears in the listing description.
@@ -41,6 +41,7 @@ def main() -> int:
             urls = a.get("image_urls") or []
             if not urls:
                 placeholders.append(f"{a['title']} ({a['status']})")
+                problems.append(f"no photo on public listing '{a['title']}' ({a['status']})")
                 continue
             for u in urls:
                 r = c.get(u)
@@ -71,7 +72,7 @@ def main() -> int:
                 problems.append(f"{item.key}: photo credit missing from the description")
     print(f"catalogue photo credits found in public descriptions: {credited}")
     print(f"public listings: {len(items)} | photos checked: {checked} | catalogue entries: {len(catalog)}")
-    print(f"intentional category placeholders ({len(placeholders)}): {placeholders}")
+    print(f"public listings without a photo ({len(placeholders)}): {placeholders}")
     print("problems:", problems or "none")
     return 1 if problems else 0
 
