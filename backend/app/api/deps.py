@@ -42,6 +42,7 @@ class CurrentUser:
     full_name: str
     role: str
     created_at: datetime
+    claims: dict | None = None  # verified JWT claims (used for recent-authentication checks)
 
     @property
     def is_admin(self) -> bool:
@@ -79,8 +80,13 @@ async def get_current_user(
         raise PermissionDeniedError(
             "No profile exists for this account", code="profile_missing"
         )
+    if profile.get("is_deleted"):
+        raise AuthenticationError("This account has been deleted", code="account_deleted")
     if profile["is_suspended"]:
         raise PermissionDeniedError("This account is suspended", code="account_suspended")
+    if profile.get("email_verified") is False:
+        # Defence in depth: Supabase also refuses sign-in before confirmation once "Confirm email" is on.
+        raise PermissionDeniedError("Please verify your email address first", code="email_not_confirmed")
 
     return CurrentUser(
         id=profile["id"],
@@ -88,6 +94,7 @@ async def get_current_user(
         full_name=profile["full_name"],
         role=profile["role"],
         created_at=profile["created_at"],
+        claims=claims.raw,
     )
 
 

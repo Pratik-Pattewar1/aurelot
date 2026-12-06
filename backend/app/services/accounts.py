@@ -220,7 +220,8 @@ def _since(period: str) -> datetime | None:
 
 async def directory(session: AsyncSession, role: str, period: str, limit: int, offset: int, q: str | None = None) -> dict:
     since = _since(period)
-    where = ("p.role = cast(:role as public.app_role) and (cast(:since as timestamptz) is null or p.created_at >= :since)"
+    where = ("p.role = cast(:role as public.app_role) and p.deleted_at is null"
+             " and (cast(:since as timestamptz) is null or p.created_at >= :since)"
              " and (cast(:pat as text) is null or p.full_name ilike :pat or u.email ilike :pat)")
     pat = None
     if q and q.strip():
@@ -303,24 +304,106 @@ async def audit_log(session: AsyncSession, limit: int, offset: int, action: str 
 
 
 # ------------------------------------------------------ self-deletion ---
-async def delete_self(session: AsyncSession, auth: AuthAdmin, user_id: UUID, role: str) -> None:
-    """Users and admins may delete their own account when no auction record depends on it.
+REAUTH_MAX_AGE_SECONDS = 300
+_REAUTH_METHODS = {"password", "oauth"}
+_OPEN = "('scheduled', 'live', 'closing')"
 
-    Bids and auctions are part of the tamper-evident auction record (append-only,
-    restricted foreign keys), so an account that has bid or created auctions cannot
-    be erased without breaking other people's results; such accounts are refused
-    with an explanation.
+
+def recent_auth_age(claims: dict | None, now: float | None = None) -> float | None:
+    """Seconds since the session last proved the password or Google account (JWT ``amr``), or None."""
+    stamps = [int(a.get("timestamp", 0)) for a in (claims or {}).get("amr") or []
+              if isinstance(a, dict) and a.get("method") in _REAUTH_METHODS]
+    if not stamps:
+        return None
+    return (now if now is not None else datetime.now(UTC).timestamp()) - max(stamps)
+
+
+async def deletion_preview(session: AsyncSession, user_id: UUID) -> dict:
+    """What deleting this account would do. Shown to the person BEFORE they confirm."""
+    r = (await session.execute(text(f"""
+        select (u.encrypted_password is not null and u.encrypted_password <> '') as has_password,
+               exists (select 1 from auth.identities i where i.user_id = u.id and i.provider = 'google') as has_google,
+               (select count(*) from public.bids b where b.bidder_id = u.id) as bids,
+               (select count(*) from public.bids b join public.auctions a on a.id = b.auction_id
+                 where b.bidder_id = u.id and a.status in {_OPEN}) as open_bids,
+               (select count(*) from public.bid_events e where e.bidder_id = u.id) as bid_events,
+               (select count(*) from public.auction_results r where r.winner_id = u.id) as wins,
+               (select count(*) from public.auctions a where a.created_by = u.id and a.status = 'draft') as drafts,
+               (select count(*) from public.auctions a where a.created_by = u.id and a.status in {_OPEN}) as active_auctions,
+               (select count(*) from public.auctions a where a.created_by = u.id and a.status in ('closed', 'cancelled'))
+                 as finished_auctions
+        from auth.users u where u.id = :u"""), {"u": user_id})).mappings().one()
+    d = {k: (int(v) if isinstance(v, int) and not isinstance(v, bool) else v) for k, v in r.items()}
+    blockers = []
+    if d["open_bids"]:
+        blockers.append(f"You have sealed bids in {d['open_bids']} auction(s) that are still open. Your bid stays "
+                        "binding until the auction closes, so the account can be deleted after it closes.")
+    if d["active_auctions"]:
+        blockers.append(f"You have {d['active_auctions']} scheduled or live auction(s). Close or cancel them first "
+                        "(Admin → Auctions) so bidders are not left without a seller.")
+    has_records = bool(d["bids"] or d["bid_events"] or d["wins"] or d["active_auctions"] or d["finished_auctions"])
+    d.update(blockers=blockers, outcome="anonymize" if has_records else "erase",
+             reauth_method="password" if d["has_password"] else "google" if d["has_google"] else "password")
+    return d
+
+
+async def _tombstone(session: AsyncSession, user_id: UUID, role: str, preview: dict) -> None:
+    """Remove personal data but keep the account UUID that bids, results and the audit chain refer to."""
+    async with unit_of_work(session):
+        locked = await session.scalar(text("select role::text from public.profiles where id=:u for update"), {"u": user_id})
+        if locked == "owner":
+            raise PermissionDeniedError("The Owner account cannot be deleted", code="owner_protected")
+        await session.execute(text(
+            """update public.profiles set full_name = 'Deleted account', is_suspended = true, suspended_at = now(),
+                      suspended_by = null, suspension_reason = 'Account deleted by its holder', deleted_at = now()
+               where id = :u"""), {"u": user_id})
+        for table in ("registration_context", "notifications", "oauth_role_confirmations", "account_status_events"):
+            await session.execute(text(f"delete from public.{table} where user_id = :u"), {"u": user_id})
+        # Sign-in credentials and every session (refresh tokens cascade from sessions).
+        for table in ("identities", "sessions", "mfa_factors", "one_time_tokens", "flow_state"):
+            await session.execute(text(f"delete from auth.{table} where user_id = :u"), {"u": user_id})
+        await session.execute(text(
+            """update auth.users set email = 'deleted+' || id::text || '@deleted.invalid', phone = null,
+                      encrypted_password = '', raw_user_meta_data = '{}'::jsonb,
+                      raw_app_meta_data = '{"provider": "deleted", "providers": []}'::jsonb,
+                      confirmation_token = '', recovery_token = '', email_change = '', email_change_token_new = '',
+                      email_change_token_current = '', reauthentication_token = '', phone_change = '',
+                      phone_change_token = '', banned_until = '2999-12-31T00:00:00Z', updated_at = now()
+               where id = :u"""), {"u": user_id})
+        await audit.record(session, actor_id=None, action="account.self_deleted", entity_type="profile",
+                           entity_id=str(user_id), metadata={
+                               "role": role, "outcome": "anonymized", "bids_kept": preview["bids"],
+                               "auctions_kept": preview["finished_auctions"], "wins_kept": preview["wins"]})
+
+
+async def delete_self(session: AsyncSession, auth: AuthAdmin, storage, user_id: UUID, role: str,
+                      claims: dict | None) -> dict:
+    """Self-service deletion for Users and Admins (never the Owner).
+
+    * Requires authentication within the last 5 minutes (password or Google re-entry).
+    * Refused while the account has open sealed bids or active auctions (explained to the person).
+    * Drafts are deleted. Without any auction record the account is erased completely; otherwise it
+      becomes a pseudonymous tombstone so bids, commitments, results and the audit chain stay verifiable.
     """
+    from app.services import auction_admin  # local import: avoids a module cycle
+
     if role == "owner":
         raise PermissionDeniedError("The Owner account cannot be deleted", code="owner_protected")
-    bids = await session.scalar(text("select count(*) from public.bids where bidder_id=:u"), {"u": user_id})
-    auctions = await session.scalar(text("select count(*) from public.auctions where created_by=:u"), {"u": user_id})
-    if bids or auctions:
-        raise ConflictError(
-            "This account is part of auction records (bids or listings) that must be kept for every participant's "
-            "verifiable results, so it cannot be deleted. Contact the platform owner to have it suspended instead.",
-            code="account_has_records")
-    async with unit_of_work(session):
-        await audit.record(session, actor_id=None, action="account.self_deleted", entity_type="profile",
-                           entity_id=str(user_id), metadata={"role": role})
-    await auth.delete_user(user_id)  # cascades to the profile
+    age = recent_auth_age(claims)
+    if age is None or age > REAUTH_MAX_AGE_SECONDS:
+        raise PermissionDeniedError("Please confirm it is you (sign in again) before deleting your account",
+                                    code="reauth_required")
+    preview = await deletion_preview(session, user_id)
+    if preview["blockers"]:
+        raise ConflictError("This account cannot be deleted yet.", code="account_deletion_blocked")
+    for d in (await session.execute(text(
+            "select id, version from public.auctions where created_by=:u and status='draft'"), {"u": user_id})).all():
+        await auction_admin.delete_draft(session, storage, user_id, d[0], d[1])
+    if preview["outcome"] == "erase":
+        async with unit_of_work(session):
+            await audit.record(session, actor_id=None, action="account.self_deleted", entity_type="profile",
+                               entity_id=str(user_id), metadata={"role": role, "outcome": "erased"})
+        await auth.delete_user(user_id)  # Supabase Auth: removes sessions, identities; cascades to the profile
+    else:
+        await _tombstone(session, user_id, role, preview)
+    return {"outcome": "erased" if preview["outcome"] == "erase" else "anonymized"}

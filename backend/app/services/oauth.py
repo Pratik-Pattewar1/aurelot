@@ -34,7 +34,7 @@ from app.db.session import unit_of_work
 from app.repositories import audit
 
 ACCOUNT_TYPES = ("user", "admin")
-MODES = ("signin", "register")
+MODES = ("signin", "register", "reauth")
 _VERSION = "v1"
 
 
@@ -59,11 +59,15 @@ def _key(settings: Settings) -> bytes:
                     hashlib.sha256).digest()
 
 
-def issue_intent(settings: Settings, account_type: str, mode: str, *, now: float | None = None) -> tuple[str, int]:
-    if account_type not in ACCOUNT_TYPES or mode not in MODES:
+def issue_intent(settings: Settings, account_type: str, mode: str, *, user_id: UUID | None = None,
+                 now: float | None = None) -> tuple[str, int]:
+    """`reauth` intents are bound to the signed-in account that asked for them (``user_id``)."""
+    if account_type not in ACCOUNT_TYPES or mode not in MODES or (mode == "reauth") != (user_id is not None):
         raise IntentError("Unknown account type or mode")
     ttl = settings.oauth_intent_ttl_seconds
     payload = {"n": secrets.token_urlsafe(24), "t": account_type, "m": mode, "exp": int((now or time.time()) + ttl)}
+    if user_id is not None:
+        payload["u"] = str(user_id)
     body = _b64(json.dumps(payload, separators=(",", ":")).encode())
     sig = _b64(hmac.new(_key(settings), f"{_VERSION}.{body}".encode(), hashlib.sha256).digest())
     return f"{_VERSION}.{body}.{sig}", ttl
@@ -74,6 +78,7 @@ class Intent:
     nonce: str
     account_type: str
     mode: str
+    user_id: str | None = None
 
 
 def verify_intent(settings: Settings, token: str, *, now: float | None = None) -> Intent:
@@ -91,7 +96,9 @@ def verify_intent(settings: Settings, token: str, *, now: float | None = None) -
         raise IntentError("The sign-in request expired. Please try again.", code="oauth_intent_expired")
     if payload.get("t") not in ACCOUNT_TYPES or payload.get("m") not in MODES or not isinstance(payload.get("n"), str):
         raise IntentError("The sign-in request is invalid. Please try again.")
-    return Intent(payload["n"], payload["t"], payload["m"])
+    if (payload["m"] == "reauth") != isinstance(payload.get("u"), str):
+        raise IntentError("The sign-in request is invalid. Please try again.")
+    return Intent(payload["n"], payload["t"], payload["m"], payload.get("u"))
 
 
 def mismatch_code(selected: str, role: str) -> str | None:
@@ -107,6 +114,7 @@ def mismatch_code(selected: str, role: str) -> str | None:
 
 async def complete(session: AsyncSession, settings: Settings, user_id: UUID, token: str) -> dict:
     intent = verify_intent(settings, token)
+    wrong_account = False
     async with unit_of_work(session):
         # Single use: a replayed intent is refused even inside its validity window.
         burned = await session.scalar(text(
@@ -135,7 +143,15 @@ async def complete(session: AsyncSession, settings: Settings, user_id: UUID, tok
 
         role = row["role"]
         is_new = (not row["settled"] and not row["has_password"] and not row["has_records"] and role == "bidder")
-        if is_new:
+        if intent.mode == "reauth":
+            # Re-authentication before a sensitive action: the Google account must be the one that asked.
+            if intent.user_id == str(user_id):
+                return {"role": role, "new_account": False}
+            if is_new:
+                # A different Google account was chosen and Supabase just created it: remove that empty account.
+                await session.execute(text("delete from auth.users where id = :u"), {"u": user_id})
+            wrong_account = True
+        elif is_new:
             if intent.account_type == "admin":
                 await session.execute(text("update public.profiles set role = 'admin' where id = :u and role = 'bidder'"),
                                       {"u": user_id})
@@ -148,17 +164,21 @@ async def complete(session: AsyncSession, settings: Settings, user_id: UUID, tok
                                                                  "screen": intent.mode})
             return {"role": role, "new_account": True}
 
-        code = mismatch_code(intent.account_type, role)
-        if code:
-            # Refused: the transaction rolls back, so nothing is written.
-            raise ConflictError(
-                "This is a User account. Choose “User”." if code == "role_mismatch_user"
-                else "This is an Admin account. Choose “Admin”.", code=code)
-        if not row["settled"]:
-            await session.execute(text(
-                """insert into public.oauth_role_confirmations (user_id, account_type) values (:u, :t)
-                   on conflict (user_id) do nothing"""),
-                {"u": user_id, "t": "owner" if role == "owner" else "admin" if role == "admin" else "user"})
-            await audit.record(session, actor_id=user_id, action="account.oauth_linked", entity_type="profile",
-                               entity_id=str(user_id), metadata={"provider": "google", "role": role})
-        return {"role": role, "new_account": False}
+        if not wrong_account:
+            code = mismatch_code(intent.account_type, role)
+            if code:
+                # Refused: the transaction rolls back, so nothing is written.
+                raise ConflictError(
+                    "This is a User account. Choose “User”." if code == "role_mismatch_user"
+                    else "This is an Admin account. Choose “Admin”.", code=code)
+            if not row["settled"]:
+                await session.execute(text(
+                    """insert into public.oauth_role_confirmations (user_id, account_type) values (:u, :t)
+                       on conflict (user_id) do nothing"""),
+                    {"u": user_id, "t": "owner" if role == "owner" else "admin" if role == "admin" else "user"})
+                await audit.record(session, actor_id=user_id, action="account.oauth_linked", entity_type="profile",
+                                   entity_id=str(user_id), metadata={"provider": "google", "role": role})
+            return {"role": role, "new_account": False}
+    if wrong_account:
+        raise ConflictError("Please choose the same Google account you are signed in with.", code="reauth_wrong_account")
+    raise AssertionError("unreachable")

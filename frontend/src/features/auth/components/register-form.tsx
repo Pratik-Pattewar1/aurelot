@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AccountTypeTabs, destinationFor, type AccountType } from "@/features/auth/account-type";
+import { ResendVerification, verificationRedirect } from "@/features/auth/components/email-actions";
 import { GoogleButton, OrDivider, rememberMethod, useLastMethod } from "@/features/auth/components/google-button";
 import { OAUTH_ERRORS } from "@/features/auth/oauth";
 import { safeNextPath } from "@/features/auth/safe-next-path";
@@ -50,13 +51,21 @@ export function RegisterForm() {
         // account_type is a REQUEST: the database trigger maps it to bidder or admin only
         // (never owner). Any other metadata (e.g. "role") is ignored.
         data: { full_name: fullName, account_type: type === "admin" ? "admin" : "user" },
-        emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
+        emailRedirectTo: verificationRedirect(next),
       },
     });
     setPending(false);
 
     if (signUpError) {
-      setError(signUpError.message);
+      // Never echo provider details that could reveal whether an address is registered.
+      setError(
+        signUpError.code === "weak_password" ? "That password is too weak. Use a longer password with mixed characters."
+          : signUpError.code === "over_email_send_rate_limit" || signUpError.status === 429
+            ? "Too many sign-up emails were requested. Please wait a few minutes and try again."
+            : signUpError.code === "validation_failed" || signUpError.code === "email_address_invalid"
+              ? "Please enter a valid email address."
+              : "The account could not be created. Please try again.",
+      );
       return;
     }
 
@@ -79,9 +88,13 @@ export function RegisterForm() {
         <MailCheck className="mx-auto size-10 text-brass" aria-hidden />
         <h2 className="font-heading text-2xl">Check your inbox</h2>
         <p className="text-sm text-muted-foreground">
-          We sent a confirmation link to <span className="font-medium text-foreground">{sentTo}</span>.
-          Open it to activate your account, then sign in.
+          We sent a verification link to <span className="font-medium text-foreground">{sentTo}</span>.
+          Open it to activate your {type === "admin" ? "Admin" : "User"} account. You cannot sign in until the email is verified.
         </p>
+        <p className="text-xs text-muted-foreground">
+          The link works once. Opening it in this browser signs you in straight away; from another device, verify and then sign in.
+        </p>
+        <ResendVerification email={sentTo} next={next} autoStart />
         <Link href={`/login?next=${encodeURIComponent(next)}`} className="text-sm font-medium underline-offset-4 hover:underline">
           Back to sign in
         </Link>

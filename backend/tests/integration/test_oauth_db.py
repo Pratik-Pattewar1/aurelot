@@ -131,3 +131,27 @@ async def test_suspended_account_is_refused(db):
     with pytest.raises(PermissionDeniedError) as e:
         await oauth.complete(db, S, u, intent("user"))
     assert e.value.code == "account_suspended"
+
+
+async def test_reauth_same_account_succeeds_without_changing_role(db):
+    a = await google_user(db)
+    await oauth.complete(db, S, a, intent("admin"))
+    token = oauth.issue_intent(S, "user", "reauth", user_id=a)[0]   # account_type is ignored for reauth
+    assert await oauth.complete(db, S, a, token) == {"role": "admin", "new_account": False}
+
+
+async def test_reauth_with_a_different_new_google_account_removes_that_empty_account(db):
+    me, other = await google_user(db), await google_user(db)
+    await oauth.complete(db, S, me, intent("user"))
+    token = oauth.issue_intent(S, "user", "reauth", user_id=me)[0]
+    with pytest.raises(ConflictError) as e:
+        await oauth.complete(db, S, other, token)
+    assert e.value.code == "reauth_wrong_account"
+    assert await db.scalar(text("select count(*) from auth.users where id=:u"), {"u": other}) == 0
+
+
+def test_reauth_intent_must_be_bound_to_a_user():
+    with pytest.raises(oauth.IntentError):
+        oauth.issue_intent(S, "user", "reauth")
+    with pytest.raises(oauth.IntentError):
+        oauth.issue_intent(S, "user", "signin", user_id=uuid.uuid4())

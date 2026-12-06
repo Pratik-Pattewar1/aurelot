@@ -1,8 +1,10 @@
 import { ArrowRight, EyeOff, FileLock2, Gavel } from "lucide-react";
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { Brand } from "@/components/brand";
 import { buttonVariants } from "@/components/ui/button";
+import { DeletedNotice } from "@/features/landing/deleted-notice";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
@@ -37,6 +39,9 @@ export default function LandingPage() {
           </Link>
         </nav>
       </header>
+      <Suspense>
+        <DeletedNotice />
+      </Suspense>
 
       <main className="mx-auto grid w-full max-w-6xl flex-1 content-center gap-20 px-4 py-16 sm:px-6">
         <section className="grid max-w-3xl gap-6">

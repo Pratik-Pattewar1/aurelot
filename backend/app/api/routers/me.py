@@ -1,6 +1,6 @@
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, Request
 
-from app.api.deps import CurrentUserDep, SessionDep
+from app.api.deps import CurrentUserDep, SessionDep, StorageDep
 from app.schemas.user import UserProfile
 from app.services import accounts
 
@@ -26,7 +26,22 @@ async def registration_context(user: CurrentUserDep, session: SessionDep, reques
     return await accounts.capture_registration(session, request.app.state.settings, request, user.id, user.created_at)
 
 
-@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT, summary="Delete my own account (when no auction record depends on it)")
-async def delete_me(user: CurrentUserDep, session: SessionDep, request: Request) -> Response:
-    await accounts.delete_self(session, request.app.state.auth_admin, user.id, user.role)
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+@router.get("/me/home", summary="Role and home page only (no side effects; used by the auth callback)")
+async def my_home(user: CurrentUserDep) -> dict:
+    return {"role": user.role, "home": {"owner": "/owner", "admin": "/admin"}.get(user.role, "/marketplace")}
+
+
+@router.get("/me/deletion-preview", summary="What deleting my account would remove, keep or block")
+async def deletion_preview(user: CurrentUserDep, session: SessionDep) -> dict:
+    if user.role == "owner":
+        return {"allowed": False, "reason": "The Owner account cannot be deleted."}
+    preview = await accounts.deletion_preview(session, user.id)
+    age = accounts.recent_auth_age(user.claims)
+    return {"allowed": True, **preview,
+            "recently_authenticated": age is not None and age <= accounts.REAUTH_MAX_AGE_SECONDS,
+            "reauth_window_seconds": accounts.REAUTH_MAX_AGE_SECONDS}
+
+
+@router.delete("/me", summary="Delete my own account (Users and Admins; requires sign-in within 5 minutes)")
+async def delete_me(user: CurrentUserDep, session: SessionDep, request: Request, storage: StorageDep) -> dict:
+    return await accounts.delete_self(session, request.app.state.auth_admin, storage, user.id, user.role, user.claims)

@@ -10,65 +10,109 @@ import {
   LAST_METHOD_MAX_AGE,
   oauthDestination,
   oauthErrorCode,
+  RESET_PATH,
   sessionMethods,
 } from "@/features/auth/oauth";
 import { safeNextPath } from "@/features/auth/safe-next-path";
 import { env } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
+const EMAIL_OTP_TYPES = new Set<EmailOtpType>(["signup", "email", "recovery", "invite", "magiclink", "email_change"]);
+
 /**
- * Landing point for Supabase redirects:
- *  - Google OAuth (PKCE `?code=`): exchange the code, then let FastAPI settle/check the account
- *    type from the signed intent cookie. The destination comes from the TRUSTED role.
- *  - Email links (signup confirmation, etc.): `?code=` or `?token_hash=&type=`.
- * Tokens are never logged.
+ * Landing point for every Supabase redirect (also served at /auth/confirm):
+ *  - Email links: signup confirmation and password recovery, both styles
+ *    (PKCE `?code=` from {{ .ConfirmationURL }}, and `?token_hash=&type=` templates).
+ *    Email links always carry `?next=` (the app adds it to emailRedirectTo / redirectTo).
+ *  - Google OAuth (PKCE `?code=`, no `next`): the account type is settled by FastAPI from the
+ *    signed intent cookie; the destination comes from the TRUSTED role.
+ * Supabase tokens are single-use and expire; a reused or expired link fails here. Tokens are never logged.
  */
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
   const store = await cookies();
   const ctx = decodeContext(store.get(CONTEXT_COOKIE)?.value);
   const intent = store.get(INTENT_COOKIE)?.value;
+  const to = (path: string) => NextResponse.redirect(new URL(path, origin));
+
+  const code = searchParams.get("code");
+  const tokenHash = searchParams.get("token_hash");
+  const otpType = searchParams.get("type") as EmailOtpType | null;
+  const providerError = searchParams.get("error");
+  const description = searchParams.get("error_description");
+  const hasNext = searchParams.has("next");
+  const next = safeNextPath(searchParams.get("next"));
+  const isRecovery = otpType === "recovery" || next === RESET_PATH;
+  const isEmailLink = hasNext || Boolean(tokenHash) || !ctx;
+
+  const supabase = await createSupabaseServerClient();
+
+  // ---------------------------------------------------------------- email links
+  if (isEmailLink) {
+    const linkFailed = () => {
+      if (/banned/i.test(description ?? "")) return to("/login?error=suspended");
+      return to(isRecovery ? "/forgot-password?error=link_invalid" : "/login?error=link_invalid");
+    };
+    if (providerError) return linkFailed();
+
+    let ok = false;
+    if (tokenHash && otpType && EMAIL_OTP_TYPES.has(otpType)) {
+      ok = !(await supabase.auth.verifyOtp({ type: otpType, token_hash: tokenHash })).error;
+    } else if (code) {
+      ok = !(await supabase.auth.exchangeCodeForSession(code)).error;
+    }
+    if (!ok) return linkFailed();
+    const { data } = await supabase.auth.getSession();
+    if (sessionMethods(data.session?.access_token ?? "").includes("oauth")) {
+      // A Google return whose flow cookies expired: the account type cannot be settled safely.
+      await supabase.auth.signOut({ scope: "local" });
+      return to("/login?error=oauth_expired");
+    }
+    if (isRecovery) return to(RESET_PATH);
+
+    // Email verified: send the account to its role's home (role read from FastAPI, never from the link).
+    try {
+      const r = await fetch(`${env.apiUrl}/me/home`, {
+        headers: { Authorization: `Bearer ${data.session?.access_token ?? ""}` },
+        cache: "no-store",
+      });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        await supabase.auth.signOut({ scope: "local" });
+        const err = body?.error?.code === "account_suspended" ? "suspended" : "link_invalid";
+        return to(`/login?error=${err}`);
+      }
+      const home: string = body.home;
+      // A User may return to the page they started from; Admin and Owner go to their dashboards.
+      return to(body.role === "bidder" && hasNext ? next : home);
+    } catch {
+      return to(next);
+    }
+  }
+
+  // ---------------------------------------------------------------- Google OAuth
   const clearFlow = () => {
     store.delete({ name: INTENT_COOKIE, path: "/auth" });
     store.delete({ name: CONTEXT_COOKIE, path: "/auth" });
   };
-  const fail = (code: string) => {
+  const fail = (err: string) => {
     clearFlow();
+    if (ctx?.mode === "reauth" && err === "oauth_cancelled") return to("/account?error=oauth_cancelled");
     const page = ctx?.mode === "register" ? "register" : "login";
-    return NextResponse.redirect(new URL(`/${page}?error=${code}${ctx ? `&type=${ctx.type}` : ""}`, origin));
+    return to(`/${page}?error=${err}${ctx && ctx.mode !== "reauth" ? `&type=${ctx.type}` : ""}`);
   };
 
-  const code = searchParams.get("code");
-  const tokenHash = searchParams.get("token_hash");
-  const type = searchParams.get("type") as EmailOtpType | null;
-  const providerError = searchParams.get("error");
-
-  // Cancelled at Google, or refused by Supabase (e.g. a suspended account).
-  if (providerError) {
-    return fail(oauthErrorCode({ providerError, description: searchParams.get("error_description") }));
-  }
-
-  const supabase = await createSupabaseServerClient();
-
-  if (tokenHash && type) {
-    const ok = !(await supabase.auth.verifyOtp({ type, token_hash: tokenHash })).error;
-    return NextResponse.redirect(new URL(ok ? safeNextPath(searchParams.get("next")) : "/login?error=link_invalid", origin));
-  }
-  if (!code) return ctx ? fail("oauth_failed") : NextResponse.redirect(new URL("/login?error=link_invalid", origin));
+  if (providerError) return fail(oauthErrorCode({ providerError, description }));
+  if (!code) return fail("oauth_failed");
 
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-  if (error || !data.session) {
-    // Expired / reused code or missing PKCE verifier (e.g. opened in another browser).
-    return ctx ? fail(oauthErrorCode({ description: error?.message })) : NextResponse.redirect(new URL("/login?error=link_invalid", origin));
+  if (error || !data.session) return fail(oauthErrorCode({ description: error?.message }));
+  if (!sessionMethods(data.session.access_token).includes("oauth")) {
+    clearFlow();
+    return to(next);
   }
 
-  const isOAuth = sessionMethods(data.session.access_token).includes("oauth");
-  if (!isOAuth) {
-    // Email confirmation link: unchanged behaviour.
-    return NextResponse.redirect(new URL(safeNextPath(searchParams.get("next")), origin));
-  }
-
-  // Google sign-in. Without a valid intent the account type cannot be settled safely: end the session.
+  // Without a valid intent the account type cannot be settled safely: end the session.
   let outcome: { role: "bidder" | "admin" | "owner" } | { error: string };
   if (!intent) {
     outcome = { error: "oauth_expired" };
@@ -97,5 +141,6 @@ export async function GET(request: NextRequest) {
   store.set(LAST_METHOD_COOKIE, "google", {
     path: "/", sameSite: "lax", maxAge: LAST_METHOD_MAX_AGE, secure: origin.startsWith("https://"),
   });
-  return NextResponse.redirect(new URL(oauthDestination(outcome.role, ctx?.next ?? "/marketplace"), origin));
+  if (ctx?.mode === "reauth") return to(ctx.next);
+  return to(oauthDestination(outcome.role, ctx?.next ?? "/marketplace"));
 }

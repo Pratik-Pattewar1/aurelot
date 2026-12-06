@@ -18,13 +18,27 @@ export async function GET(request: NextRequest) {
   const ctx = parseStartParams(request.nextUrl.searchParams);
   if (!ctx) return NextResponse.redirect(new URL("/login", origin));
   const back = (code: string) =>
-    NextResponse.redirect(new URL(`/${ctx.mode === "register" ? "register" : "login"}?error=${code}&type=${ctx.type}`, origin));
+    NextResponse.redirect(new URL(
+      ctx.mode === "reauth" ? `/account?error=${code}` : `/${ctx.mode === "register" ? "register" : "login"}?error=${code}&type=${ctx.type}`,
+      origin));
+
+  const supabase = await createSupabaseServerClient();
+  // Re-authentication (before deleting an account) is bound to the signed-in account.
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  let loginHint: string | undefined;
+  if (ctx.mode === "reauth") {
+    const { data: claims } = await supabase.auth.getClaims();
+    const { data: s } = await supabase.auth.getSession();
+    if (!claims?.claims?.sub || !s.session) return NextResponse.redirect(new URL("/login?next=/account", origin));
+    headers.Authorization = `Bearer ${s.session.access_token}`;
+    loginHint = typeof claims.claims.email === "string" ? claims.claims.email : undefined;
+  }
 
   let intent: { intent: string; max_age: number };
   try {
     const r = await fetch(`${env.apiUrl}/auth/oauth/intent`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ account_type: ctx.type, mode: ctx.mode }),
       cache: "no-store",
     });
@@ -34,13 +48,15 @@ export async function GET(request: NextRequest) {
     return back("oauth_unavailable");
   }
 
-  const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
       redirectTo: `${origin}/auth/callback`,
       skipBrowserRedirect: true,
-      queryParams: { prompt: "select_account" },
+      // Re-authentication asks Google to confirm the account again (max_age=0 → fresh sign-in).
+      queryParams: ctx.mode === "reauth"
+        ? { prompt: "select_account", max_age: "0", ...(loginHint ? { login_hint: loginHint } : {}) }
+        : { prompt: "select_account" },
     },
   });
   if (error || !data?.url) return back("oauth_unavailable");

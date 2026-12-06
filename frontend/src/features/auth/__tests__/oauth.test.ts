@@ -61,3 +61,24 @@ describe("session method detection", () => {
     expect(sessionMethods("garbage")).toEqual([]);
   });
 });
+
+describe("re-authentication and recovery helpers", async () => {
+  const { isRecentRecovery } = await import("../oauth");
+  it("reauth start ignores the account type (keeps the account's own role)", () => {
+    expect(parseStartParams(new URLSearchParams("mode=reauth&type=admin&next=/account?delete=confirm")))
+      .toEqual({ type: "user", mode: "reauth", next: "/account?delete=confirm" });
+    expect(oauthErrorCode({ apiCode: "reauth_wrong_account" })).toBe("reauth_wrong_account");
+  });
+  it("the reset page accepts only a fresh recovery session", () => {
+    const now = 2_000_000;
+    const tok = (method: string, ts: number) => `h.${b64url({ amr: [{ method, timestamp: ts }] })}.s`;
+    expect(isRecentRecovery(tok("recovery", now - 60), now)).toBe(true);
+    expect(isRecentRecovery(tok("otp", now - 60), now)).toBe(true);
+    expect(isRecentRecovery(tok("recovery", now - 3600), now)).toBe(false);
+    expect(isRecentRecovery(tok("password", now - 5), now)).toBe(false);
+    expect(isRecentRecovery(tok("oauth", now - 5), now)).toBe(false);
+  });
+  it("every email-link error has a message", () => {
+    for (const c of ["link_invalid", "email_not_confirmed", "account_deleted", "reauth_wrong_account"]) expect(OAUTH_ERRORS[c]).toBeTruthy();
+  });
+});

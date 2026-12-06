@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AccountTypeTabs, destinationFor, roleMismatch, type AccountType } from "@/features/auth/account-type";
+import { ResendVerification } from "@/features/auth/components/email-actions";
 import { GoogleButton, OrDivider, PreviouslyUsed, rememberMethod, useLastMethod } from "@/features/auth/components/google-button";
 import { OAUTH_ERRORS } from "@/features/auth/oauth";
 import { safeNextPath } from "@/features/auth/safe-next-path";
@@ -23,6 +24,7 @@ export function LoginForm() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [tab, setTab] = useState<AccountType>(searchParams.get("type") === "admin" ? "admin" : "user");
+  const [unverified, setUnverified] = useState<string | null>(null); // email awaiting verification
   const lastMethod = useLastMethod();
 
   const callbackError = searchParams.get("error");
@@ -30,19 +32,22 @@ export function LoginForm() {
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setUnverified(null);
     setPending(true);
 
     const form = new FormData(event.currentTarget);
+    const email = String(form.get("email") ?? "").trim();
     const { error: signInError } = await getSupabaseBrowserClient().auth.signInWithPassword({
-      email: String(form.get("email") ?? "").trim(),
+      email,
       password: String(form.get("password") ?? ""),
     });
 
     if (signInError) {
       setPending(false);
+      if (signInError.code === "email_not_confirmed") setUnverified(email);
       setError(
         signInError.code === "email_not_confirmed"
-          ? "Please confirm your email address first. Check your inbox for the link."
+          ? OAUTH_ERRORS.email_not_confirmed
           : signInError.code === "user_banned"
             ? SUSPENDED
             : "Incorrect email or password.",
@@ -67,7 +72,13 @@ export function LoginForm() {
     } catch (e) {
       await getSupabaseBrowserClient().auth.signOut();
       setPending(false);
-      setError(e instanceof ApiError && e.code === "account_suspended" ? SUSPENDED : "Could not load your account. Please try again.");
+      // FastAPI refuses unverified email accounts too (defence in depth if Supabase lets one through).
+      if (e instanceof ApiError && e.code === "email_not_confirmed") setUnverified(email);
+      setError(
+        e instanceof ApiError && e.code === "account_suspended" ? SUSPENDED
+          : e instanceof ApiError && e.code === "email_not_confirmed" ? OAUTH_ERRORS.email_not_confirmed
+            : "Could not load your account. Please try again.",
+      );
     }
   }
 
@@ -76,6 +87,14 @@ export function LoginForm() {
   return (
     <form onSubmit={onSubmit} className="grid gap-5" noValidate={false}>
       <AccountTypeTabs value={tab} onChange={setTab} mode="signin" />
+      {searchParams.get("reset") === "success" && !error && (
+        <Alert role="status" data-testid="reset-success">
+          <AlertDescription>Your password was changed. Sign in with your new password.</AlertDescription>
+        </Alert>
+      )}
+      {searchParams.get("deleted") === "1" && !error && (
+        <Alert role="status"><AlertDescription>Your account has been deleted.</AlertDescription></Alert>
+      )}
       {(error || callbackError) && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>
@@ -86,6 +105,7 @@ export function LoginForm() {
           </AlertDescription>
         </Alert>
       )}
+      {unverified && <ResendVerification email={unverified} next={safeNextPath(searchParams.get("next"))} />}
 
       <GoogleButton type={tab} mode="signin" next={searchParams.get("next")} lastMethod={lastMethod} />
       <OrDivider label={<span className="flex items-center gap-1.5">or sign in with email {lastMethod === "password" && <PreviouslyUsed />}</span>} />
@@ -96,7 +116,12 @@ export function LoginForm() {
       </div>
 
       <div className="grid gap-2">
-        <Label htmlFor="password">Password</Label>
+        <div className="flex items-center justify-between">
+          <Label htmlFor="password">Password</Label>
+          <Link href="/forgot-password" className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+            Forgot password?
+          </Link>
+        </div>
         <Input
           id="password"
           name="password"

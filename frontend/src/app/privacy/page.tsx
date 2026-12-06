@@ -34,6 +34,16 @@ export default function PrivacyPage() {
         <h2 className="font-heading text-xl">Sealed bids</h2>
         <p>Bids are encrypted and remain confidential, even from administrators and the owner, until an auction closes.</p>
       </section>
+      <section className="grid gap-2">
+        <h2 className="font-heading text-xl">Deleting your account</h2>
+        <p>
+          Users and Admins can delete their account under Account settings → Danger zone. Your name, email address,
+          sign-in methods, sessions, registration IP address and location, and notifications are removed. If you placed bids
+          or ran auctions, those records are kept under an anonymous ID, without your name or email, so that every
+          participant&apos;s results stay verifiable. Deletion is not possible while one of your bids is in an auction that
+          is still open or while you have scheduled or live auctions.
+        </p>
+      </section>
       <Link href="/marketplace" className="underline underline-offset-2">Back to the marketplace</Link>
     </main>
   );
