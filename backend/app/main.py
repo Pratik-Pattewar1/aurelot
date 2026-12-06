@@ -16,7 +16,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routers import admin, ai, auctions, bids, health, me, owner, search, telemetry
+from app.api.routers import admin, ai, auctions, auth, bids, health, me, owner, search, telemetry
 from app.ai.gemini import GeminiService
 from app.ai.groq import GroqService
 from app.ai.router import AIRouter
@@ -134,7 +134,7 @@ def create_app(
 
     register_exception_handlers(app)
 
-    for router in (health.router, me.router, auctions.router, bids.router, admin.router, ai.router, search.router,
+    for router in (health.router, auth.router, me.router, auctions.router, bids.router, admin.router, ai.router, search.router,
                    owner.router, telemetry.router):
         app.include_router(router, prefix=API_PREFIX)
 

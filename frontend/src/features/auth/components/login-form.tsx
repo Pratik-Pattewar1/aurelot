@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AccountTypeTabs, destinationFor, roleMismatch, type AccountType } from "@/features/auth/account-type";
+import { GoogleButton, OrDivider, PreviouslyUsed, rememberMethod, useLastMethod } from "@/features/auth/components/google-button";
+import { OAUTH_ERRORS } from "@/features/auth/oauth";
 import { safeNextPath } from "@/features/auth/safe-next-path";
 import { ApiError } from "@/lib/api/client";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -20,7 +22,8 @@ export function LoginForm() {
   const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [tab, setTab] = useState<AccountType>("user");
+  const [tab, setTab] = useState<AccountType>(searchParams.get("type") === "admin" ? "admin" : "user");
+  const lastMethod = useLastMethod();
 
   const callbackError = searchParams.get("error");
 
@@ -58,6 +61,7 @@ export function LoginForm() {
         setError(mismatch);
         return;
       }
+      rememberMethod("password");
       router.replace(path);
       router.refresh();
     } catch (e) {
@@ -75,10 +79,16 @@ export function LoginForm() {
       {(error || callbackError) && (
         <Alert variant="destructive" role="alert">
           <AlertDescription>
-            {error ?? (callbackError === "suspended" ? SUSPENDED : "That sign-in link is invalid or has expired. Please sign in again.")}
+            {error ??
+              (callbackError === "suspended"
+                ? SUSPENDED
+                : (OAUTH_ERRORS[callbackError ?? ""] ?? "That sign-in link is invalid or has expired. Please sign in again."))}
           </AlertDescription>
         </Alert>
       )}
+
+      <GoogleButton type={tab} mode="signin" next={searchParams.get("next")} lastMethod={lastMethod} />
+      <OrDivider label={<span className="flex items-center gap-1.5">or sign in with email {lastMethod === "password" && <PreviouslyUsed />}</span>} />
 
       <div className="grid gap-2">
         <Label htmlFor="email">Email</Label>

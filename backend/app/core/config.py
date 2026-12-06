@@ -89,6 +89,12 @@ class Settings(BaseSettings):
     geoip_enabled: bool = True
     geoip_url: str = "https://ipapi.co/{ip}/json/"
 
+    # --- Google OAuth: HMAC key for the short-lived account-type intent (backend only) ---
+    # Generate with: python scripts/generate_oauth_secret.py (appends to .env, never prints).
+    # Empty = Google sign-in disabled (the intent endpoint answers 503).
+    oauth_intent_secret: SecretStr | None = None
+    oauth_intent_ttl_seconds: int = 600
+
     # --- Local semantic search (fastembed, no external API) ---
     embeddings_enabled: bool = True
     embeddings_cache_dir: str = str(BACKEND_DIR / ".cache" / "fastembed")
@@ -118,7 +124,7 @@ class Settings(BaseSettings):
         return value
 
     @field_validator("supabase_jwt_secret", "supabase_secret_key", "bid_encryption_keys", "gemini_api_key",
-                     "groq_api_key", "gemini_daily_request_limit", "groq_daily_request_limit", mode="before")
+                     "groq_api_key", "oauth_intent_secret", "gemini_daily_request_limit", "groq_daily_request_limit", mode="before")
     @classmethod
     def _empty_secret_is_none(cls, value: object) -> object:
         return None if value in ("", None) else value

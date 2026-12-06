@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AccountTypeTabs, destinationFor, type AccountType } from "@/features/auth/account-type";
+import { GoogleButton, OrDivider, rememberMethod, useLastMethod } from "@/features/auth/components/google-button";
+import { OAUTH_ERRORS } from "@/features/auth/oauth";
 import { safeNextPath } from "@/features/auth/safe-next-path";
 import { authedApi } from "@/lib/api/browser";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -20,7 +22,9 @@ export function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const next = safeNextPath(searchParams.get("next"));
-  const [error, setError] = useState<string | null>(null);
+  const callbackError = searchParams.get("error");
+  const [error, setError] = useState<string | null>(callbackError ? (OAUTH_ERRORS[callbackError] ?? OAUTH_ERRORS.oauth_failed) : null);
+  const lastMethod = useLastMethod();
   const [pending, setPending] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [type, setType] = useState<AccountType>(searchParams.get("type") === "admin" ? "admin" : "user");
@@ -60,6 +64,7 @@ export function RegisterForm() {
       // Email confirmation is disabled in this Supabase project: signed in immediately.
       // Record the sign-up IP observed by the backend (Owner-only; see the privacy notice).
       await authedApi("/me/registration-context", { method: "POST" }).catch(() => undefined);
+      rememberMethod("password");
       const { path } = await destinationFor(next, searchParams.has("next")).catch(() => ({ path: next }));
       router.replace(path);
       router.refresh();
@@ -97,6 +102,9 @@ export function RegisterForm() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
+
+      <GoogleButton type={type} mode="register" next={searchParams.get("next")} lastMethod={lastMethod} />
+      <OrDivider label="or register with email" />
 
       <div className="grid gap-2">
         <Label htmlFor="fullName">Full name</Label>
