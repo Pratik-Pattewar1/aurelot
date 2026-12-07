@@ -1,0 +1,67 @@
+# Render Blueprint: AURELOT FastAPI backend (the Next.js frontend is deployed on Vercel).
+# Secrets are declared with `sync: false`: Render asks for their values in the dashboard when
+# the Blueprint is first applied. No secret value is ever stored in this file or in Git.
+services:
+  - type: web
+    name: aurelot-api
+    runtime: python
+    rootDir: backend
+    # Always-on instance required: the auction lifecycle (opening, closing, reveal) and the email
+    # worker run inside this process on APScheduler. A free instance sleeps when idle, which would
+    # stop auctions from closing on time. Choose the instance type before applying.
+    plan: starter
+    # REQUIRED before applying: uncomment and set the Render region closest to the production
+    # Supabase project's region (every API request makes several database round trips).
+    # region: singapore
+    # Exactly one instance and one Uvicorn worker. The scheduled jobs are safe if two processes
+    # overlap briefly during a zero-downtime deploy (FOR UPDATE SKIP LOCKED + dedupe keys), but
+    # scaling out would only duplicate work. Do not enable autoscaling.
+    numInstances: 1
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:create_app --factory --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/v1/health
+    autoDeploy: false
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.6
+      - key: APP_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: INFO
+      # Render public web services sit behind Cloudflare (see app/services/accounts.py client_ip).
+      - key: TRUSTED_CLIENT_IP_HEADER
+        value: CF-Connecting-IP
+      - key: LIFECYCLE_ENABLED
+        value: "true"
+      - key: EMAIL_WORKER_ENABLED
+        value: "true"
+      # Real email delivery stays OFF until the provider, domain and a sandbox test send are approved.
+      - key: EMAIL_MODE
+        value: log
+      # --- values entered in the Render dashboard (never committed) ---
+      - key: DATABASE_URL            # Supabase Session pooler URI (IPv4), production project
+        sync: false
+      - key: SUPABASE_URL            # https://<production-ref>.supabase.co
+        sync: false
+      - key: SUPABASE_SECRET_KEY     # sb_secret_... (Storage uploads); backend only
+        sync: false
+      - key: BID_ENCRYPTION_KEYS     # the SAME keyring production already uses (existing sealed bids)
+        sync: false
+      - key: BID_ACTIVE_KEY_VERSION
+        sync: false
+      - key: OAUTH_INTENT_SECRET     # Google sign-in account-type intent (HMAC)
+        sync: false
+      - key: CORS_ORIGINS            # https://<vercel production domain>
+        sync: false
+      - key: APP_PUBLIC_URL          # https://<vercel production domain>
+        sync: false
+      - key: API_PUBLIC_URL          # https://<render service domain>/api/v1
+        sync: false
+      - key: EMAIL_TOKEN_SECRET      # long random string, stable across deploys
+        sync: false
+      - key: EMAIL_FROM              # AURELOT <no-reply@your-verified-domain> (needed before live)
+        sync: false
+      - key: GEMINI_API_KEY          # optional (free tier); empty = Gemini skipped
+        sync: false
+      - key: GROQ_API_KEY            # optional (free tier); empty = Groq skipped
+        sync: false
