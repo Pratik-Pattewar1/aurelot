@@ -19,7 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.errors import BusinessRuleError, NotFoundError, ServiceUnavailableError
 from app.db.session import unit_of_work
 from app.domain import auction_rules as rules
-from app.repositories import audit, auctions as repo, bids as bid_repo, images as image_repo
+from app.repositories import audit, auctions as repo, bids as bid_repo, images as image_repo, notification_events
 from app.schemas.auction import (
     CloseRequest,
     AuctionAdmin,
@@ -209,6 +209,7 @@ async def close_now(session: AsyncSession, admin_id: UUID, auction_id: UUID, pay
             metadata={"scheduled_end_time": current["end_time"].isoformat(), "bid_count": current["bid_count"],
                       "note": payload.note},
         )
+        await notification_events.notify_admin(session, notification_events.ADMIN_CLOSING, [auction_id])
 
 
 async def delete_draft(

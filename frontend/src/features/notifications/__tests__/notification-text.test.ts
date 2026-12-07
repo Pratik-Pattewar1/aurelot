@@ -44,3 +44,42 @@ describe("notification links", () => {
     expect(notificationHref({ ...base, type: "auction.won", payload: { auction_id: 42 } } as never)).toBeNull();
   });
 });
+
+const { isSelfInitiated } = await import("../notification-text");
+const note = (type: string, payload: Record<string, unknown>) => ({ ...base, type, payload: { auction_id: "a1", title: "Brass lamp", ...payload } }) as never;
+
+describe("Step 2 notification wording", () => {
+  it("describes the bidder's own bid actions without any amount", () => {
+    expect(describeNotification(note("bid.submitted", { revision: 1, resubmitted: false }))).toBe('Your sealed bid on "Brass lamp" was submitted');
+    expect(describeNotification(note("bid.submitted", { revision: 3, resubmitted: true }))).toBe('Your sealed bid on "Brass lamp" was re-submitted (revision 3)');
+    expect(describeNotification(note("bid.revised", { revision: 2 }))).toBe('Your sealed bid on "Brass lamp" was revised (revision 2)');
+    expect(describeNotification(note("bid.withdrawn", { revision: 2 }))).toMatch(/^Your bid on "Brass lamp" was withdrawn\./);
+  });
+  it("words the closing reminder by the recipient's own bid state", () => {
+    expect(describeNotification(note("auction.closing_soon", { bid_active: true, end_time: "2026-12-08T10:00:00Z" })))
+      .toMatch(/^"Brass lamp" closes .+\. Your sealed bid is in; you can still revise or withdraw it before then$/);
+    expect(describeNotification(note("auction.closing_soon", { bid_active: false })))
+      .toBe('"Brass lamp" closes soon. Your bid is withdrawn; you can submit a new one before it closes');
+  });
+  it("describes Admin auction events with the public outcome and bid count only", () => {
+    expect(describeNotification(note("admin.auction_live", {}))).toBe('Your auction "Brass lamp" is now live and accepting sealed bids');
+    expect(describeNotification(note("admin.auction_closing", {}))).toMatch(/has closed for bidding/);
+    expect(describeNotification(note("admin.results_available", { outcome: "winner", total_bids: 2 })))
+      .toBe('Results for "Brass lamp" are ready: sold to the highest valid bid · 2 bids considered');
+    expect(describeNotification(note("admin.results_available", { outcome: "no_bids", total_bids: 1 }))).toMatch(/no bids were placed\) · 1 bid considered$/);
+  });
+  it("describes Owner milestones", () => {
+    expect(describeNotification({ ...base, type: "owner.milestone", payload: { metric: "registered_accounts", threshold: 1000 } } as never))
+      .toBe("Platform milestone: 1,000 registered accounts");
+  });
+  it("routes Admin notices to auction management and milestones to the Owner console", () => {
+    expect(notificationHref(note("admin.results_available", {}))).toBe("/admin/auctions/a1");
+    expect(notificationHref(note("auction.closing_soon", {}))).toBe("/auctions/a1");
+    expect(notificationHref(note("bid.withdrawn", {}))).toBe("/auctions/a1");
+    expect(notificationHref({ ...base, type: "owner.milestone", payload: { metric: "sealed_bids", threshold: 10 } } as never)).toBe("/owner");
+  });
+  it("does not pop a toast for the user's own bid actions", () => {
+    for (const t of ["bid.submitted", "bid.revised", "bid.withdrawn"]) expect(isSelfInitiated(note(t, {}))).toBe(true);
+    for (const t of ["auction.closing_soon", "admin.auction_live", "owner.milestone", "auction.won"]) expect(isSelfInitiated(note(t, {}))).toBe(false);
+  });
+});

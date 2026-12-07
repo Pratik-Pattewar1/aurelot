@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 
 import { useMe } from "@/features/auth/hooks/use-me";
-import { describeNotification } from "@/features/notifications/notification-text";
+import { describeNotification, isSelfInitiated } from "@/features/notifications/notification-text";
 import type { AppNotification } from "@/features/bidding/api";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -50,7 +50,7 @@ export function RealtimeBridge() {
           (payload) => {
             const n = payload.new as AppNotification;
             refreshNotifications();
-            toast(describeNotification(n)); // the toast itself is immediate
+            if (!isSelfInitiated(n)) toast(describeNotification(n)); // the toast itself is immediate
           })
         .on("postgres_changes",
           { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },

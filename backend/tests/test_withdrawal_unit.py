@@ -40,6 +40,7 @@ class FakeRepo:
         self.auction = auction
         self.rows: dict[tuple, dict] = {}
         self.events: list[dict] = []
+        self.notes: list[dict] = []
 
     async def lock_auction_for_bidding(self, _s, auction_id):
         return self.auction if self.auction and self.auction["id"] == auction_id else None
@@ -76,6 +77,11 @@ class FakeRepo:
     async def insert_event(self, _s, **kw):
         self.events.append(kw)
 
+    async def insert_notification(self, _s, user_id, type_, payload, dedupe_key=None):
+        if dedupe_key and any(n["user_id"] == user_id and n["dedupe_key"] == dedupe_key for n in self.notes):
+            return  # mirrors the unique (user_id, dedupe_key) index
+        self.notes.append({"user_id": user_id, "type": type_, "payload": payload, "dedupe_key": dedupe_key})
+
 
 @pytest.fixture
 def env(monkeypatch):
@@ -91,7 +97,7 @@ def env(monkeypatch):
         audits.append(kw)
 
     for name in ("lock_auction_for_bidding", "get_for_update", "commitment_used_before", "insert_bid",
-                 "revise_bid", "mark_withdrawn", "insert_event"):
+                 "revise_bid", "mark_withdrawn", "insert_event", "insert_notification"):
         monkeypatch.setattr(bidding.repo, name, getattr(fake, name))
     monkeypatch.setattr(bidding, "unit_of_work", no_tx)
     monkeypatch.setattr(bidding.audit, "record", record)

@@ -206,7 +206,7 @@ async def test_publish_notifies_active_bidders_only(db):
     a = await _create(db, admin)
     await svc.publish(db, STORAGE, admin, a.id, a.version)
     rows = dict((await db.execute(text(
-        "select user_id, type from public.notifications where payload->>'auction_id' = :a"), {"a": str(a.id)})).all())
+        "select user_id, type from public.notifications where type like 'auction.%' and payload->>'auction_id' = :a"), {"a": str(a.id)})).all())
     assert rows.get(bidder) == "auction.published"
     assert suspended not in rows and admin not in rows
 

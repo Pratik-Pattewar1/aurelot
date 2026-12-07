@@ -9,7 +9,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -85,7 +85,9 @@ def create_app(
             scheduler = AsyncIOScheduler(timezone="UTC")
             scheduler.add_job(
                 lifecycle.scheduled_job, "interval", seconds=settings.lifecycle_interval_seconds,
-                args=[app.state.session_factory, app.state.bid_cipher, app.state.embedder], id="auction-lifecycle",
+                args=[app.state.session_factory, app.state.bid_cipher, app.state.embedder,
+                      timedelta(hours=settings.closing_reminder_hours) if settings.closing_reminder_hours > 0 else None],
+                id="auction-lifecycle",
                 max_instances=1, coalesce=True, next_run_time=datetime.now(UTC),
             )
             scheduler.start()

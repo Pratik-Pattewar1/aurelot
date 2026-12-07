@@ -60,7 +60,7 @@ async def test_close_live_auction_reveals_and_picks_winner(db):
     assert all(x.verified for x in r.bids)
 
     kinds = dict((await db.execute(text(
-        "select user_id, type from public.notifications where payload->>'auction_id' = :a"), {"a": str(aid)})).all())
+        "select user_id, type from public.notifications where type like 'auction.%' and payload->>'auction_id' = :a"), {"a": str(aid)})).all())
     assert kinds == {b: "auction.won", a: "auction.ended"}
     audit = [x[0] for x in (await db.execute(text(
         "select action from public.audit_logs where entity_id=:a order by chain_seq"), {"a": str(aid)})).all()]

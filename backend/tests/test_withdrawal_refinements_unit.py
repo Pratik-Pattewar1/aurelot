@@ -186,6 +186,12 @@ def reveal_env(monkeypatch):
     monkeypatch.setattr(bid_reveal.repo, "insert_notification", insert_notification)
     monkeypatch.setattr(bid_reveal.repo, "notify_withdrawn_at_close", notify_withdrawn)
     monkeypatch.setattr(bid_reveal.audit, "record", noop)
+
+    async def notify_admin(_s, kind, ids):
+        rec.setdefault("admin", []).append((kind, list(ids)))
+        return len(ids)
+
+    monkeypatch.setattr(bid_reveal.events, "notify_admin", notify_admin)
     return rec, winner_id, resubmitted_id
 
 
@@ -238,6 +244,17 @@ def tick_env(monkeypatch):
     monkeypatch.setattr(lifecycle, "unit_of_work", no_tx)
     monkeypatch.setattr(lifecycle.audit, "record", record)
     monkeypatch.setattr(lifecycle.bids_repo, "notify_withdrawn_at_close", notify)
+
+    async def notify_admin(_s, kind, ids):
+        rec.setdefault("admin", []).append((kind, list(ids)))
+        return len(ids)
+
+    async def reminders(_s, lead):
+        rec.setdefault("reminder_leads", []).append(lead)
+        return 0
+
+    monkeypatch.setattr(lifecycle.events, "notify_admin", notify_admin)
+    monkeypatch.setattr(lifecycle.events, "send_closing_reminders", reminders)
     return rec, returning
 
 
@@ -248,7 +265,7 @@ async def test_all_withdrawn_close_sends_the_neutral_notice_once_per_closed_auct
     monkeypatch.setattr(lifecycle.repo, "begin_closing_due", returning([closing]))
     monkeypatch.setattr(lifecycle.repo, "finalize_without_bids", returning([closed]))
     counts = await lifecycle.run_tick(None)
-    assert counts == {"went_live": 1, "closing": 1, "closed": 1}
+    assert counts == {"went_live": 1, "closing": 1, "closed": 1, "reminders": 0}
     assert rec["notices"] == [closed]  # only auctions that actually closed in this tick
     assert [a["action"] for a in rec["audits"]] == ["auction.went_live", "auction.closing", "auction.closed"]
 

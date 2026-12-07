@@ -114,6 +114,15 @@ async def submit_bid(
             entity_type="auction", entity_id=str(auction_id),
             metadata={"bid_id": str(row["id"]), "revision": revision},  # never the amount
         )
+        # Private confirmation for the bidder only (RLS + Realtime deliver it to them alone).
+        # Re-submission after a withdrawal is a "submitted" notice flagged as such.
+        kind = "bid.revised" if event == "revised" else "bid.submitted"
+        await repo.insert_notification(
+            session, user.id, kind,
+            {"auction_id": str(auction_id), "title": auction.get("title") or "", "revision": revision,
+             "resubmitted": event == "resubmitted"},
+            dedupe_key=f"{kind}:{row['id']}:{revision}",
+        )
     return _receipt(row)
 
 
@@ -149,6 +158,11 @@ async def withdraw_bid(
         await audit.record(
             session, actor_id=user.id, action="bid.withdrawn", entity_type="auction", entity_id=str(auction_id),
             metadata={"bid_id": str(row["id"]), "revision": row["revision"]},  # never the amount or nonce
+        )
+        await repo.insert_notification(
+            session, user.id, "bid.withdrawn",
+            {"auction_id": str(auction_id), "title": auction.get("title") or "", "revision": row["revision"]},
+            dedupe_key=f"bid.withdrawn:{row['id']}:{row['revision']}",
         )
     return WithdrawalReceipt(
         auction_id=auction_id, bid_id=row["id"], withdrawn_revision=row["withdrawn_revision"],

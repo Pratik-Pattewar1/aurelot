@@ -209,7 +209,7 @@ async def test_full_reveal_latest_revision_counts_and_tie_break(db):
     adm = await results.admin_result(db, aid)
     assert adm.winner_id == a and adm.bids[0].bidder_id == a
 
-    notes = dict((await db.execute(text("select user_id, type from public.notifications where payload->>'auction_id'=:a"),
+    notes = dict((await db.execute(text("select user_id, type from public.notifications where type like 'auction.%' and payload->>'auction_id'=:a"),
                                    {"a": str(aid)})).all())
     assert notes == {a: "auction.won", b: "auction.ended", c: "auction.ended"}
     assert await db.scalar(text("select status::text from public.auctions where id=:a"), {"a": aid}) == "closed"

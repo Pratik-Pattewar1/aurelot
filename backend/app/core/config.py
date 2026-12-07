@@ -102,6 +102,8 @@ class Settings(BaseSettings):
     # --- Auction lifecycle scheduler ---
     lifecycle_enabled: bool = True
     lifecycle_interval_seconds: int = 10
+    # One reminder per auction to its bidders when this close to the end (0 disables).
+    closing_reminder_hours: int = 24
 
     # --- HTTP ---
     cors_origins: str = "http://localhost:3000"

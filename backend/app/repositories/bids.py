@@ -24,7 +24,7 @@ async def lock_auction_for_bidding(session: AsyncSession, auction_id: UUID) -> R
     result = await session.execute(
         text(
             """
-            select id, status::text as status, starting_price, end_time, start_time,
+            select id, title, status::text as status, starting_price, end_time, start_time,
                    clock_timestamp() < end_time as is_open
             from public.auctions where id = :id
             for update
@@ -199,10 +199,15 @@ async def mark_closed(session: AsyncSession, auction_id: UUID) -> None:
     await session.execute(text("update public.auctions set status = 'closed' where id = :id"), {"id": auction_id})
 
 
-async def insert_notification(session: AsyncSession, user_id: UUID, type_: str, payload: dict) -> None:
+async def insert_notification(session: AsyncSession, user_id: UUID, type_: str, payload: dict,
+                              dedupe_key: str | None = None) -> None:
+    """Insert one notification. With a dedupe_key, a second insert for the same user and key
+    is silently ignored (unique index from migration 021), so the event is notified once."""
     await session.execute(
-        text("insert into public.notifications (user_id, type, payload) values (:u, :t, cast(:p as jsonb))"),
-        {"u": user_id, "t": type_, "p": json.dumps(payload, default=str)},
+        text("""insert into public.notifications (user_id, type, payload, dedupe_key)
+                values (:u, :t, cast(:p as jsonb), :k)
+                on conflict (user_id, dedupe_key) where dedupe_key is not null do nothing"""),
+        {"u": user_id, "t": type_, "p": json.dumps(payload, default=str), "k": dedupe_key},
     )
 
 

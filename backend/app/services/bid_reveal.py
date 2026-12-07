@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.bid_crypto import BidCipher, BidDecryptionError, commitments_root, verify_commitment
 from app.db.session import unit_of_work
-from app.repositories import audit, bids as repo
+from app.repositories import audit, bids as repo, notification_events as events
 
 logger = logging.getLogger("app.reveal")
 MAX_AUCTIONS_PER_TICK = 10
@@ -134,6 +134,8 @@ async def _finalize_locked(session: AsyncSession, cipher: BidCipher, auction) ->
                                            {**base, "outcome": outcome, "your_bid_valid": b.valid})
     # Bidders whose bid was still withdrawn: neutral notice, never won/lost (their bid was not opened).
     await repo.notify_withdrawn_at_close(session, auction_id)
+    # The creating Admin: outcome and bid count only (never an amount or a bidder).
+    await events.notify_admin(session, events.ADMIN_RESULTS, [auction_id])
 
 
 async def finalize_due(session_factory: async_sessionmaker[AsyncSession], cipher: BidCipher | None) -> int:

@@ -288,7 +288,7 @@ async def test_public_detail_has_no_reserve_or_bid_data(db):
 # --- refinements: deletion preview & withdrawn-at-close notice -----------------------
 async def _notes(db, uid, aid):
     rows = (await db.execute(text("select type, payload from public.notifications "
-                                  "where user_id=:u and payload->>'auction_id' = :a order by created_at"),
+                                  "where user_id=:u and type like 'auction.%' and payload->>'auction_id' = :a order by created_at"),
                              {"u": uid, "a": str(aid)})).all()
     return [(r[0], r[1]) for r in rows]
 
