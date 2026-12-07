@@ -127,8 +127,11 @@ function SectionCard({ title, note, children }: { title: string; note?: string; 
   );
 }
 
-export function OwnerDashboard() {
-  const [section, setSection] = useState<SectionId>("overview");
+export const isOwnerSection = (value: string | undefined): value is SectionId =>
+  SECTIONS.some((s) => s.id === value);
+
+export function OwnerDashboard({ initialSection }: { initialSection?: string }) {
+  const [section, setSection] = useState<SectionId>(isOwnerSection(initialSection) ? initialSection : "overview");
   const [days, setDays] = useState(30);
   const [demo, setDemo] = useState(false);
   const { data, error, isPending, refetch, isFetching } = useQuery({

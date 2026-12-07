@@ -4,9 +4,9 @@
  *
  * PUBLIC: landing, marketplace, auction detail (/auctions/[id]): browsing needs no account.
  *   Bidding, results, receipts and My Bids are separate signed-in API calls.
- * SIGNED-IN ONLY: My Bids, Account, the Admin workspace and the Owner console.
+ * SIGNED-IN ONLY: My Bids, Notifications, Account, the Admin workspace and the Owner console.
  */
-export const PROTECTED_PREFIXES = ["/my-bids", "/account", "/admin", "/owner"] as const;
+export const PROTECTED_PREFIXES = ["/my-bids", "/notifications", "/account", "/admin", "/owner"] as const;
 export const GUEST_ONLY_PREFIXES = ["/login", "/register"] as const;
 
 const matches = (path: string, prefixes: readonly string[]) =>

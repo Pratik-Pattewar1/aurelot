@@ -132,6 +132,17 @@ export interface AppNotification {
   created_at: string;
 }
 
+/** GET /me/notifications/page: newest first; `unread` is the caller's overall unread count. */
+export interface NotificationPage {
+  items: AppNotification[];
+  total: number;
+  unread: number;
+  limit: number;
+  offset: number;
+}
+
+export const NOTIFICATIONS_PAGE_SIZE = 20;
+
 const enc = encodeURIComponent;
 
 export function useMyBid(auctionId: string, enabled = true) {
@@ -213,10 +224,71 @@ export function useNotifications() {
   });
 }
 
+/**
+ * Optimistically apply "read" to every cached notification list (bell array and Notifications pages),
+ * so the UI responds at once; the server result then replaces it via invalidation.
+ * `isTarget` picks the notifications being marked (one id, or every unread one).
+ */
+export function markReadInCache(qc: ReturnType<typeof useQueryClient>, isTarget: (n: AppNotification) => boolean) {
+  const now = new Date().toISOString();
+  const mark = (n: AppNotification) => (!n.read_at && isTarget(n) ? { ...n, read_at: now } : n);
+  for (const [key, data] of qc.getQueriesData<AppNotification[] | NotificationPage>({ queryKey: ["notifications"] })) {
+    if (!data) continue;
+    if (Array.isArray(data)) {
+      qc.setQueryData(key, data.map(mark));
+      continue;
+    }
+    const changed = data.items.filter((n) => !n.read_at && isTarget(n)).length;
+    const unreadOnly = key[3] === true;
+    qc.setQueryData<NotificationPage>(key, {
+      ...data,
+      // In the Unread view, read items leave the list.
+      items: unreadOnly ? data.items.filter((n) => !isTarget(n)) : data.items.map(mark),
+      total: unreadOnly ? Math.max(0, data.total - changed) : data.total,
+      unread: Math.max(0, data.unread - changed),
+    });
+  }
+}
+
 export function useMarkNotificationRead() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => authedApi<void>(`/me/notifications/${enc(id)}/read`, { method: "POST" }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["notifications"] }),
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: ["notifications"] });
+      markReadInCache(qc, (n) => n.id === id);
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["notifications"] }),
+  });
+}
+
+/** The full Notifications page. Shares the ["notifications"] prefix, so Realtime and read actions refresh it. */
+export function useNotificationPage(page: number, unreadOnly: boolean) {
+  return useQuery({
+    queryKey: ["notifications", "page", page, unreadOnly],
+    queryFn: () => {
+      const params = new URLSearchParams({
+        limit: String(NOTIFICATIONS_PAGE_SIZE), offset: String((Math.max(1, page) - 1) * NOTIFICATIONS_PAGE_SIZE),
+      });
+      if (unreadOnly) params.set("unread_only", "true");
+      return authedApi<NotificationPage>(`/me/notifications/page?${params}`);
+    },
+    placeholderData: (previous) => previous,
+  });
+}
+
+export function useMarkAllNotificationsRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => authedApi<{ updated: number }>("/me/notifications/read-all", { method: "POST" }),
+    onMutate: async () => {
+      await qc.cancelQueries({ queryKey: ["notifications"] });
+      markReadInCache(qc, () => true);
+      // Unread counts on pages not in view are unknown here; mark them 0 too (the server agrees after settle).
+      for (const [key, data] of qc.getQueriesData<AppNotification[] | NotificationPage>({ queryKey: ["notifications"] })) {
+        if (data && !Array.isArray(data)) qc.setQueryData<NotificationPage>(key, { ...data, unread: 0, ...(key[3] === true ? { total: 0, items: [] } : {}) });
+      }
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["notifications"] }),
   });
 }

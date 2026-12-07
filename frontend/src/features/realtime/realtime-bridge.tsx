@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 
 import { useMe } from "@/features/auth/hooks/use-me";
-import { describeNotification } from "@/features/bidding/components/notification-bell";
+import { describeNotification } from "@/features/notifications/notification-text";
 import type { AppNotification } from "@/features/bidding/api";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -16,6 +16,8 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
  * Payloads are only used as SIGNALS: data is re-fetched through FastAPI, the
  * single source of truth. bids/bid_events are never published.
  */
+export const NOTIFICATION_REFRESH_DEBOUNCE_MS = 300;
+
 export function RealtimeBridge() {
   const qc = useQueryClient();
   const { data: me } = useMe();
@@ -26,6 +28,16 @@ export function RealtimeBridge() {
     const supabase = getSupabaseBrowserClient();
     let channel: ReturnType<typeof supabase.channel> | null = null;
     let cancelled = false;
+    // Marking many notifications read emits one UPDATE per row; coalesce bursts into ONE refetch
+    // instead of cancelling and restarting the fetch for every event.
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const refreshNotifications = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        refreshTimer = null;
+        void qc.invalidateQueries({ queryKey: ["notifications"] });
+      }, NOTIFICATION_REFRESH_DEBOUNCE_MS);
+    };
 
     (async () => {
       const { data } = await supabase.auth.getSession();
@@ -37,12 +49,12 @@ export function RealtimeBridge() {
           { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
           (payload) => {
             const n = payload.new as AppNotification;
-            void qc.invalidateQueries({ queryKey: ["notifications"] });
-            toast(describeNotification(n));
+            refreshNotifications();
+            toast(describeNotification(n)); // the toast itself is immediate
           })
         .on("postgres_changes",
           { event: "UPDATE", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-          () => void qc.invalidateQueries({ queryKey: ["notifications"] }))
+          refreshNotifications)
         .on("postgres_changes",
           { event: "INSERT", schema: "public", table: "auction_events" },
           (payload) => {
@@ -60,6 +72,7 @@ export function RealtimeBridge() {
 
     return () => {
       cancelled = true;
+      if (refreshTimer) clearTimeout(refreshTimer);
       if (channel) void supabase.removeChannel(channel);
     };
   }, [qc, userId]);

@@ -187,3 +187,16 @@ class Notification(BaseModel):
     payload: dict
     read_at: datetime | None
     created_at: datetime
+
+
+class NotificationPage(BaseModel):
+    """A page of the caller's own notifications, newest first."""
+    items: list[Notification]
+    total: int    # rows matching the filter (all, or unread only)
+    unread: int   # the caller's unread count overall
+    limit: int
+    offset: int
+
+
+class MarkAllReadResult(BaseModel):
+    updated: int

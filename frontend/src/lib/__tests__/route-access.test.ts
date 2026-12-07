@@ -10,7 +10,7 @@ describe("route access (proxy redirects)", () => {
   });
 
   it("requires sign-in for private areas", () => {
-    for (const path of ["/my-bids", "/account", "/admin", "/admin/auctions/new", "/admin/analytics", "/owner"]) {
+    for (const path of ["/my-bids", "/notifications", "/account", "/admin", "/admin/auctions/new", "/admin/analytics", "/owner"]) {
       expect(requiresSignIn(path)).toBe(true);
     }
   });

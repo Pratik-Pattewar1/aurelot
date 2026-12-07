@@ -5,15 +5,14 @@ from uuid import UUID
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, Response, status
-from sqlalchemy import text
 
 from app.api.deps import BidCipherDep, CurrentUserDep, SessionDep, StorageDep
-from app.core.errors import NotFoundError
 from app.schemas.bid import (
-    AuctionResult, BidReceipt, BidSubmit, MyBid, MyBidHistory, MyBidSummary, Notification, WithdrawalReceipt,
+    AuctionResult, BidReceipt, BidSubmit, MarkAllReadResult, MyBid, MyBidHistory, MyBidSummary, Notification,
+    NotificationPage, WithdrawalReceipt,
 )
 from app.schemas.common import Page
-from app.services import bidding, my_bids, results
+from app.services import bidding, my_bids, notifications, results
 
 router = APIRouter(tags=["bidding"])
 
@@ -73,25 +72,30 @@ async def auction_results(auction_id: UUID, user: CurrentUserDep, session: Sessi
     return await results.public_result(session, user, auction_id)
 
 
-@router.get("/me/notifications", response_model=list[Notification], summary="Your notifications")
+@router.get("/me/notifications", response_model=list[Notification], summary="Your latest notifications (bell)")
 async def my_notifications(user: CurrentUserDep, session: SessionDep) -> list[Notification]:
-    rows = await session.execute(
-        text("""select id, type, payload, read_at, created_at from public.notifications
-                where user_id = :u order by created_at desc limit 50"""),
-        {"u": user.id},
-    )
-    return [Notification.model_validate(dict(r)) for r in rows.mappings()]
+    return await notifications.latest(session, user.id)
+
+
+@router.get("/me/notifications/page", response_model=NotificationPage,
+            summary="Your notifications, paged newest first, with the unread count")
+async def my_notifications_page(
+    user: CurrentUserDep, session: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
+    unread_only: bool = False,
+) -> NotificationPage:
+    return await notifications.page(session, user.id, limit, offset, unread_only)
+
+
+@router.post("/me/notifications/read-all", response_model=MarkAllReadResult,
+             summary="Mark all of your unread notifications as read")
+async def mark_all_read(user: CurrentUserDep, session: SessionDep) -> MarkAllReadResult:
+    return MarkAllReadResult(updated=await notifications.mark_all_read(session, user.id))
 
 
 @router.post("/me/notifications/{notification_id}/read", status_code=status.HTTP_204_NO_CONTENT,
              summary="Mark one of your notifications as read")
 async def mark_read(notification_id: UUID, user: CurrentUserDep, session: SessionDep) -> Response:
-    result = await session.execute(
-        text("""update public.notifications set read_at = coalesce(read_at, now())
-                where id = :id and user_id = :u"""),
-        {"id": notification_id, "u": user.id},
-    )
-    if result.rowcount == 0:
-        raise NotFoundError("Notification not found")
-    await session.commit()
+    await notifications.mark_read(session, user.id, notification_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
