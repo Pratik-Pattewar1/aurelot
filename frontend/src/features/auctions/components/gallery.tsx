@@ -23,7 +23,7 @@ export function Gallery({ images, title, category }: { images: AuctionImage[]; t
         priority
         sizes="(min-width: 1024px) 700px, 100vw"
         imageClassName="object-contain"
-        className="aspect-[16/10] rounded-2xl bg-muted ring-1 ring-foreground/10"
+        className="aspect-[16/10] rounded-sm bg-stone"
         fallback={
           <div className="grid size-full place-items-center text-muted-foreground" role="img" aria-label="No photo for this listing">
             <span className="grid justify-items-center gap-2 text-sm"><ImageOff className="size-8" aria-hidden />No photo · {category}</span>
@@ -40,8 +40,8 @@ export function Gallery({ images, title, category }: { images: AuctionImage[]; t
                 aria-label={`Show photo ${i + 1} of ${images.length}`}
                 aria-current={i === index}
                 className={cn(
-                  "relative block size-16 overflow-hidden rounded-lg ring-1 ring-foreground/10 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  i === index ? "ring-2 ring-brass" : "opacity-70 hover:opacity-100",
+                  "relative block size-16 overflow-hidden rounded-sm ring-1 ring-plinth transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  i === index ? "ring-2 ring-oxblood" : "opacity-70 hover:opacity-100",
                 )}
               >
                 <Image src={img.url} alt="" fill sizes="64px" loading="lazy" className="bg-muted object-cover" />

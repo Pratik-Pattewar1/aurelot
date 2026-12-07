@@ -1,14 +1,9 @@
 "use client";
 
-import { MailCheck } from "lucide-react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { AuthField, AuthHeading, AuthNotice, AuthSecondary, AuthSubmit, AuthTextLink, authInput } from "@/features/auth/components/auth-ui";
 import { useCooldown } from "@/features/auth/components/email-actions";
 import { RESET_PATH } from "@/features/auth/oauth";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -37,43 +32,50 @@ export function ForgotPasswordForm() {
     start();
   }
 
+  if (sentTo) {
+    return (
+      <div className="grid gap-7">
+        <AuthHeading title="Check your inbox."
+                     description="If an account exists for the address you entered, a reset link will arrive shortly. Follow it to choose a new password." />
+        <AuthNotice title="Email delivery">
+          <span data-testid="reset-sent">To <span className="font-medium text-carbon">{sentTo}</span>. Check your spam folder too. The link works once and expires after one hour.</span>
+        </AuthNotice>
+        <form onSubmit={onSubmit} className="grid gap-4">
+          <input type="hidden" name="email" value={sentTo} />
+          <AuthSubmit pending={busy} pendingLabel="Sending…" disabled={remaining > 0}>
+            {remaining > 0 ? `Send again in ${remaining}s` : "Send another link"}
+          </AuthSubmit>
+        </form>
+        <AuthSecondary href="/login">Return to sign in</AuthSecondary>
+        <button type="button" onClick={() => setSentTo(null)} className="w-fit text-[15px] text-oxblood underline-offset-4 hover:underline">
+          Use another email address
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="grid gap-5">
-      {linkError && !sentTo && (
-        <Alert variant="destructive" role="alert">
-          <AlertDescription>
-            That reset link is invalid, has expired or was already used. Request a new one below. Open the newest
-            email, in the same browser you requested it from.
-          </AlertDescription>
-        </Alert>
+    <div className="grid gap-7">
+      <AuthHeading title="Reset your password."
+                   description="Enter the email address you use for AURELOT. We’ll send you a password-reset link." />
+      {linkError && (
+        <AuthNotice tone="error" title="This reset link can no longer be used.">
+          It is invalid, has expired or was already used. Request a new one below and open the newest email in the same browser.
+        </AuthNotice>
       )}
-      {sentTo ? (
-        <div className="grid gap-3 rounded-xl border bg-muted/30 p-4 text-sm" role="status" data-testid="reset-sent">
-          <MailCheck className="size-6 text-brass" aria-hidden />
-          <p>
-            If an account with a password exists for <span className="font-medium">{sentTo}</span>, we have sent a link to
-            reset it. The link works once and expires after one hour.
-          </p>
-          <p className="text-muted-foreground">Nothing arrived after a few minutes? Check spam, or request another link.</p>
-        </div>
-      ) : null}
-      <form onSubmit={onSubmit} className="grid gap-4">
-        <div className="grid gap-2">
-          <Label htmlFor="email">Email</Label>
-          <Input id="email" name="email" type="email" autoComplete="email" required className="h-10" />
-        </div>
-        <Button type="submit" size="lg" className="h-10" disabled={busy || remaining > 0}>
-          {busy ? "Sending…" : remaining > 0 ? `Send again in ${remaining}s` : sentTo ? "Send another link" : "Send reset link"}
-        </Button>
+      <form onSubmit={onSubmit} className="grid gap-7">
+        <AuthField id="email" label="Email address" required hint="* Required field">
+          <input id="email" name="email" type="email" autoComplete="email" required placeholder="you@example.com" aria-describedby="email-hint" className={authInput} />
+        </AuthField>
+        <AuthSubmit pending={busy} pendingLabel="Sending…" disabled={remaining > 0}>
+          {remaining > 0 ? `Send again in ${remaining}s` : "Send password-reset link"}
+        </AuthSubmit>
       </form>
-      <p className="rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">
-        Signed up with Google? Your password is managed by Google, not by Silent Bid. Use <span className="font-medium">Continue
-        with Google</span> on the sign-in page, or reset it at your Google Account.
+      <p className="bg-stone p-4 text-sm text-carbon/80">
+        Signed up with Google? Your password is managed by Google, not by AURELOT. Use <span className="font-medium">Sign in with
+        Google</span> on the sign-in page, or reset it in your Google Account.
       </p>
-      <p className="text-center text-sm text-muted-foreground">
-        Remembered it?{" "}
-        <Link href="/login" className="font-medium text-foreground underline-offset-4 hover:underline">Back to sign in</Link>
-      </p>
+      <AuthTextLink href="/login">Return to sign in</AuthTextLink>
     </div>
   );
 }

@@ -6,18 +6,10 @@ import { RegisterForm } from "@/features/auth/components/register-form";
 export const metadata: Metadata = { title: "Create account" };
 
 export default function RegisterPage() {
+  // The heading lives in the form: after sign-up it becomes "Verify your email." (Figma 04 · 07).
   return (
-    <div className="grid gap-8">
-      <div className="grid gap-2">
-        <h1 className="font-heading text-4xl tracking-tight">Create your account</h1>
-        <p className="text-sm text-muted-foreground">
-          Join as a User to bid, or as an Admin to run your own auctions.
-        </p>
-      </div>
-      {/* useSearchParams() (return URL) requires a Suspense boundary */}
-      <Suspense>
-        <RegisterForm />
-      </Suspense>
-    </div>
+    <Suspense>
+      <RegisterForm />
+    </Suspense>
   );
 }

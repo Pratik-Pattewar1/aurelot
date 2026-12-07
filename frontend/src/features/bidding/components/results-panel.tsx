@@ -10,7 +10,7 @@ import type { AuctionPublicDetail } from "@/lib/api/types";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { useResults } from "../api";
+import { useMyBid, useResults } from "../api";
 import { verifyReveal } from "../crypto";
 
 const OUTCOME_TEXT = {
@@ -24,13 +24,17 @@ export function ResultsPanel({ auction }: { auction: AuctionPublicDetail }) {
   const { data: me } = useMe();
   const closed = auction.status === "closed";
   const results = useResults(auction.id, true, !closed);
+  // Your own receipt status: a bid still withdrawn at close was never opened or considered.
+  const myBid = useMyBid(auction.id, me?.role === "bidder");
+  const withdrawnAtClose = Boolean(myBid.data?.bid?.withdrawn);
   const [selfCheck, setSelfCheck] = useState<boolean | null>(null);
 
   if (results.isPending || (results.error instanceof ApiError && results.error.code === "results_not_available")) {
     return (
-      <div className="grid gap-2 rounded-xl border border-dashed p-4 text-sm" role="status">
-        <p className="flex items-center gap-2 font-medium">
-          <Loader2 className="size-4 animate-spin text-brass" aria-hidden /> Bidding closed
+      <div className="grid gap-2 rounded-sm border border-plinth bg-stone p-5 text-sm" role="status">
+        <p className="eyebrow text-oxblood">Closing</p>
+        <p className="flex items-center gap-2 text-lg font-medium">
+          <Loader2 className="size-4 animate-spin text-oxblood" aria-hidden /> Bidding closed
         </p>
         <p className="text-muted-foreground">Bids are being unsealed and verified. Results appear here automatically.</p>
       </div>
@@ -49,9 +53,10 @@ export function ResultsPanel({ auction }: { auction: AuctionPublicDetail }) {
 
   return (
     <section className="grid gap-4" aria-labelledby="results-title">
-      <div className="grid gap-1 rounded-xl bg-muted/60 p-4">
-        <p id="results-title" className="flex items-center gap-2 text-sm font-medium">
-          <Gavel className="size-4 text-brass" aria-hidden /> {OUTCOME_TEXT[r.outcome]}
+      <div className="grid gap-1.5 rounded-sm border border-plinth bg-stone p-5">
+        <p className="eyebrow text-oxblood">Auction closed · result</p>
+        <p id="results-title" className="flex items-center gap-2 text-lg font-medium">
+          <Gavel className="size-4 text-oxblood" aria-hidden /> {OUTCOME_TEXT[r.outcome]}
         </p>
         {r.clearing_price !== null && (
           <p className="font-heading text-4xl">{formatMoney(r.clearing_price, r.currency)}</p>
@@ -61,9 +66,16 @@ export function ResultsPanel({ auction }: { auction: AuctionPublicDetail }) {
         </p>
       </div>
 
+      {!mine && withdrawnAtClose && (
+        <div className="grid gap-1 rounded-sm border border-plinth p-4 text-sm">
+          <p className="eyebrow text-oxblood">Withdrawn · history retained</p>
+          <p>Your bid was withdrawn before closing and was not considered. Your receipts and history remain available.</p>
+        </div>
+      )}
+
       {mine && (
-        <div className={cn("grid gap-2 rounded-xl p-4 text-sm ring-1",
-          mine.won ? "bg-success/10 ring-success/30" : "bg-card ring-foreground/10")}>
+        <div className={cn("grid gap-2 rounded-sm p-4 text-sm ring-1",
+          mine.won ? "bg-[#dce7df] ring-live/30" : "bg-paper ring-plinth")}>
           <p className="flex items-center gap-2 font-medium">
             {mine.won ? <Trophy className="size-4 text-success" aria-hidden /> : <XCircle className="size-4 text-muted-foreground" aria-hidden />}
             {mine.won ? "You won this auction" : mine.rank ? `Your bid ranked #${mine.rank}` : "Your bid was not valid"}
@@ -86,7 +98,7 @@ export function ResultsPanel({ auction }: { auction: AuctionPublicDetail }) {
       )}
 
       {r.bids.length > 0 && (
-        <details className="group rounded-xl ring-1 ring-foreground/10">
+        <details className="group rounded-sm ring-1 ring-plinth">
           <summary className="cursor-pointer list-none px-4 py-3 text-sm font-medium">
             All revealed bids (anonymous) <span className="text-muted-foreground">({r.bids.length})</span>
           </summary>

@@ -16,3 +16,18 @@ describe("owner AI quota notifications", () => {
       .toContain("Gemini has reached its daily request limit (50/50)");
   });
 });
+
+describe("closing notifications", () => {
+  it("tells a withdrawn bidder neutrally that their bid was not considered", () => {
+    const text = describeNotification({
+      ...base, type: "auction.ended_withdrawn",
+      payload: { auction_id: "a", title: "Turned-wood chess set", bid_considered: false },
+    } as never);
+    expect(text).toBe('"Turned-wood chess set" has closed. Your bid was withdrawn before closing and was not considered');
+    expect(text.toLowerCase()).not.toMatch(/\bwon\b|\blost\b|winner|₹/);
+  });
+  it("keeps the normal won notice for active bidders", () => {
+    expect(describeNotification({ ...base, type: "auction.won", payload: { title: "Lamp", amount: 250000, currency: "INR" } } as never))
+      .toContain('You won "Lamp"');
+  });
+});

@@ -1,25 +1,30 @@
+import { Lock } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { Marketplace } from "@/features/auctions/components/marketplace";
 
-export const metadata: Metadata = { title: "Marketplace" };
+export const metadata: Metadata = { title: "Browse auctions" };
 
 export default function MarketplacePage() {
   return (
-    <div className="grid gap-8">
-      <header className="grid gap-2">
-        <p className="text-sm font-medium uppercase tracking-[0.2em] text-brass">Silent auctions</p>
-        <h1 className="font-heading text-4xl tracking-tight sm:text-5xl">The marketplace</h1>
-        <p className="max-w-2xl text-muted-foreground">
-          Every bid is sealed. You will never see another bidder&apos;s offer, and they will never see yours,
-          until the auction closes and the winner is revealed.
-        </p>
-      </header>
+    <>
       {/* useSearchParams() (page, filters, query in the URL) requires a Suspense boundary */}
       <Suspense>
-        <Marketplace />
+        <Marketplace
+          intro={{
+            crumbs: [{ label: "AURELOT", href: "/" }, { label: "Marketplace" }],
+            title: "Browse auctions",
+            description: "Discover objects and explore public sealed-bid auctions.",
+            aside: (
+              <div className="grid max-w-64 gap-1 border-l border-oxblood/40 pl-5 text-sm">
+                <p className="flex items-center gap-2 font-medium"><Lock className="size-4 text-oxblood" aria-hidden /> Every bid is sealed</p>
+                <p className="text-muted-foreground">Bid amounts stay confidential until the auction closes.</p>
+              </div>
+            ),
+          }}
+        />
       </Suspense>
-    </div>
+    </>
   );
 }

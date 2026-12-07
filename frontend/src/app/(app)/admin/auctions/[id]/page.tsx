@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { PageBody } from "@/components/layout/page-intro";
 import { AdminOnly } from "@/features/admin/components/admin-only";
 import { AuctionEditor } from "@/features/admin/components/auction-editor";
 
@@ -9,7 +10,7 @@ export default async function ManageAuctionPage(props: PageProps<"/admin/auction
   const { id } = await props.params;
   return (
     <AdminOnly next={`/admin/auctions/${id}`}>
-      <AuctionEditor id={id} />
+      <PageBody><AuctionEditor id={id} /></PageBody>
     </AdminOnly>
   );
 }

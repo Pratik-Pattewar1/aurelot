@@ -19,6 +19,7 @@ import {
   rupeesToPaise,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { CATEGORIES } from "@/lib/categories";
 
 type Field = keyof AuctionInput;
 const ALL_FIELDS: Field[] = [
@@ -32,10 +33,6 @@ export function editableFields(status: AuctionStatus | "new"): Set<Field> {
   return new Set();
 }
 
-const CATEGORIES = [
-  "Antiques", "Art", "Books", "Cameras", "Collectibles", "Electronics", "Fashion", "Furniture", "Handcrafted",
-  "Home Decor", "Jewellery", "Musical Instruments", "Sports", "Tech Accessories", "Textiles", "Vintage", "Watches",
-];
 const CONDITIONS = ["New", "Used - Excellent", "Used - Good", "Used - Fair", "Restored", "For parts"];
 
 interface FormState {
@@ -157,7 +154,7 @@ export function AuctionForm({ auction, submitLabel, pending, error, onSubmit, pr
     ) : null;
 
   const field = (f: Field, label: string, control: React.ReactNode, hint?: string) => (
-    <div className="grid gap-2">
+    <div className="grid content-start gap-2">
       <Label htmlFor={f} className="justify-between">
         <span>{label}</span>
         {lockNote(f)}
@@ -180,7 +177,7 @@ export function AuctionForm({ auction, submitLabel, pending, error, onSubmit, pr
   });
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-8" noValidate>
+    <form onSubmit={handleSubmit} className="grid gap-5" noValidate>
       {apiError && (apiError.problems.length > 0 || !Object.keys(serverErrors).length) && (
         <Alert variant="destructive" role="alert">
           <AlertTitle>{apiError.message}</AlertTitle>
@@ -192,70 +189,72 @@ export function AuctionForm({ auction, submitLabel, pending, error, onSubmit, pr
         </Alert>
       )}
 
-      <section className="grid gap-5">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Item</h2>
+      <section className="grid gap-5 rounded-sm border border-plinth bg-paper p-5 sm:p-6">
+        <h2 className="text-2xl font-medium">Item information</h2>
         {field("title", "Title",
-          <Input {...common("title")} value={state.title} maxLength={140} className="h-10"
+          <Input {...common("title")} value={state.title} maxLength={140} className="h-12 rounded-sm bg-paper"
                  onChange={(e) => set("title", e.target.value)} />)}
         {field("description", "Description",
           <Textarea {...common("description")} value={state.description} maxLength={5000} rows={6}
                     onChange={(e) => set("description", e.target.value)} />,
-          `${state.description.trim().length} characters. At least 20 are needed to publish.`)}
+          `${state.description.trim().length} characters. At least 20 characters are needed to publish.`)}
         <div className="grid gap-5 sm:grid-cols-2">
           {field("category", "Category",
             <>
               <Input {...common("category")} list="category-options" value={state.category} maxLength={60}
-                     className="h-10" onChange={(e) => set("category", e.target.value)} />
+                     className="h-12 rounded-sm bg-paper" onChange={(e) => set("category", e.target.value)} />
               <datalist id="category-options">{CATEGORIES.map((c) => <option key={c} value={c} />)}</datalist>
             </>)}
           {field("item_condition", "Condition",
             <>
               <Input {...common("item_condition")} list="condition-options" value={state.item_condition}
-                     maxLength={60} className="h-10" onChange={(e) => set("item_condition", e.target.value)} />
+                     maxLength={60} className="h-12 rounded-sm bg-paper" onChange={(e) => set("item_condition", e.target.value)} />
               <datalist id="condition-options">{CONDITIONS.map((c) => <option key={c} value={c} />)}</datalist>
             </>, "Optional")}
         </div>
       </section>
 
-      <section className="grid gap-5">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Pricing (₹)</h2>
+      <section className="grid gap-5 rounded-sm border border-plinth bg-paper p-5 sm:p-6">
+        <h2 className="text-2xl font-medium">Pricing (₹)</h2>
         <div className="grid gap-5 sm:grid-cols-2">
           {field("starting_price", "Starting price",
             <Input {...common("starting_price")} inputMode="decimal" placeholder="2500" value={state.starting_price}
-                   className="h-10 tabular-nums" onChange={(e) => set("starting_price", e.target.value)} />,
-            "The minimum acceptable sealed bid. Shown to bidders.")}
-          {field("reserve_price", "Reserve price",
+                   className="h-12 rounded-sm bg-paper tabular-nums" onChange={(e) => set("starting_price", e.target.value)} />,
+            "Minimum acceptable sealed bid. Shown to bidders.")}
+          {field("reserve_price", "Reserve price · confidential",
             <Input {...common("reserve_price")} inputMode="decimal" placeholder="Optional" value={state.reserve_price}
-                   className="h-10 tabular-nums" onChange={(e) => set("reserve_price", e.target.value)} />,
-            "Confidential. Never shown to bidders. If no bid reaches it, the item is not sold.")}
+                   className="h-12 rounded-sm bg-paper tabular-nums" onChange={(e) => set("reserve_price", e.target.value)} />,
+            "Never shown to bidders. If no bid reaches it, the item is not sold.")}
         </div>
       </section>
 
-      <section className="grid gap-5">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
-          Schedule <span className="font-normal normal-case tracking-normal">({tz})</span>
-        </h2>
+      <section className="grid gap-5 rounded-sm border border-plinth bg-paper p-5 sm:p-6">
+        <h2 className="text-2xl font-medium">Schedule ({tz})</h2>
         <div className="grid gap-5 sm:grid-cols-2">
           {field("start_time", "Bidding opens",
-            <Input {...common("start_time")} type="datetime-local" value={state.start_time} className="h-10"
+            <Input {...common("start_time")} type="datetime-local" value={state.start_time} className="h-12 rounded-sm bg-paper"
                    onChange={(e) => set("start_time", e.target.value)} />)}
           {field("end_time", "Bidding closes",
-            <Input {...common("end_time")} type="datetime-local" value={state.end_time} className="h-10"
+            <Input {...common("end_time")} type="datetime-local" value={state.end_time} className="h-12 rounded-sm bg-paper"
                    onChange={(e) => set("end_time", e.target.value)} />,
-            "Between 5 minutes and 30 days after opening. Enforced by the server clock.")}
+            "Closing must be between 5 minutes and 30 days after opening. The server clock enforces the schedule.")}
         </div>
-        <label className={cn("flex items-start gap-3 rounded-xl border p-4", !editable.has("show_bid_count") && "opacity-60")}>
-          <Switch checked={state.show_bid_count} disabled={!editable.has("show_bid_count") || pending}
-                  onCheckedChange={(checked) => set("show_bid_count", checked)} className="mt-0.5" />
+      </section>
+
+      <section className="grid gap-5 rounded-sm border border-plinth bg-paper p-5 sm:p-6">
+        <h2 className="text-2xl font-medium">Sealed-bid visibility</h2>
+        <label className={cn("flex items-start justify-between gap-4", !editable.has("show_bid_count") && "opacity-60")}>
           <span className="grid gap-1 text-sm">
-            <span className="font-medium">Show the number of sealed bids</span>
+            <span className="text-base font-medium">Show the number of sealed bids</span>
             <span className="text-muted-foreground">Bidders see how many bids exist. Amounts are never shown.</span>
           </span>
+          <Switch checked={state.show_bid_count} disabled={!editable.has("show_bid_count") || pending}
+                  onCheckedChange={(checked) => set("show_bid_count", checked)} className="mt-1" />
         </label>
       </section>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" size="lg" className="h-10 px-5" disabled={pending || (auction && dirtyFields.length === 0)}>
+        <Button type="submit" size="lg" className="h-12 rounded-sm px-6" disabled={pending || (auction && dirtyFields.length === 0)}>
           {pending ? "Saving…" : submitLabel}
         </Button>
         {auction && dirtyFields.length > 0 && !pending && (
@@ -263,6 +262,7 @@ export function AuctionForm({ auction, submitLabel, pending, error, onSubmit, pr
             Discard changes
           </Button>
         )}
+        {auction && editable.size > 0 && <p className="text-sm text-muted-foreground">Only saved details are used when scheduling.</p>}
         {auction && editable.size === 0 && (
           <p className="text-sm text-muted-foreground">This auction is {auction.status} and can no longer be edited.</p>
         )}

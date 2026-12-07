@@ -20,8 +20,8 @@ export function AuctionEditor({ id }: { id: string }) {
   const update = useUpdateAuction(id);
 
   const back = (
-    <Link href="/admin" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-      <ArrowLeft className="size-4" aria-hidden /> Control room
+    <Link href="/admin" className="inline-flex w-fit items-center gap-1.5 text-[15px] text-oxblood hover:underline">
+      <ArrowLeft className="size-4" aria-hidden /> Auction control room
     </Link>
   );
 
@@ -31,8 +31,8 @@ export function AuctionEditor({ id }: { id: string }) {
         {back}
         <Skeleton className="h-10 w-1/2" />
         <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
-          <Skeleton className="h-[640px] rounded-2xl" />
-          <Skeleton className="h-96 rounded-2xl" />
+          <Skeleton className="h-[640px] rounded-sm" />
+          <Skeleton className="h-96 rounded-sm" />
         </div>
       </div>
     );
@@ -60,19 +60,19 @@ export function AuctionEditor({ id }: { id: string }) {
     <div className="grid gap-6">
       {back}
       <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="grid gap-1">
-          <p className="text-sm font-medium uppercase tracking-[0.2em] text-brass">Manage auction</p>
-          <h1 className="font-heading text-4xl leading-tight tracking-tight">{auction.title}</h1>
+        <div className="grid min-w-0 gap-3">
+          <p className="eyebrow text-oxblood">Admin / Manage auction</p>
+          <h1 className="font-heading text-4xl leading-[1.05] tracking-tight break-words sm:text-5xl lg:text-6xl">{auction.title}</h1>
         </div>
         {publicStatus && (
-          <Link href={`/auctions/${auction.id}`} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+          <Link href={`/auctions/${auction.id}`} className="inline-flex items-center gap-1.5 text-[15px] text-oxblood hover:underline">
             View as bidder <ExternalLink className="size-3.5" aria-hidden />
           </Link>
         )}
       </header>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[1fr_360px]">
-        <div className="rounded-2xl bg-card p-6 ring-1 ring-foreground/10 sm:p-8">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_370px]">
+        <div className="min-w-0">
           {/* Remount after each save so the form starts from the server's latest values. */}
           <AuctionForm
             key={auction.version}
@@ -83,7 +83,7 @@ export function AuctionEditor({ id }: { id: string }) {
             onSubmit={save}
           />
         </div>
-        <div className="grid gap-6 lg:sticky lg:top-24">
+        <div className="grid min-w-0 gap-5">
           <LifecyclePanel auction={auction} />
           <AdminResults auction={auction} />
           <ImageManager auction={auction} />

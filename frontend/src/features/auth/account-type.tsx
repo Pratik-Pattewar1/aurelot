@@ -1,7 +1,5 @@
 "use client";
 
-import { Gavel, ShieldCheck } from "lucide-react";
-
 import { authedApi } from "@/lib/api/browser";
 import type { UserProfile } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
@@ -14,32 +12,40 @@ export type AccountType = "user" | "admin";
  * owner). On SIGN-IN it is cosmetic: the destination always comes from the role that
  * FastAPI reports for the account.
  */
-export function AccountTypeTabs({ value, onChange, mode }: {
-  value: AccountType; onChange: (v: AccountType) => void; mode: "signin" | "register";
+export function AccountTypeTabs({ value, onChange }: {
+  value: AccountType; onChange: (v: AccountType) => void; mode?: "signin" | "register";
 }) {
-  const verb = mode === "signin" ? "Sign in as" : "Create account as";
+  // Figma 04 "Auth / Role selector". The choice is a request: permissions are checked server-side.
   const options = [
-    { v: "user" as const, label: `${verb} User`, hint: "Browse and place sealed bids", icon: Gavel },
-    { v: "admin" as const, label: `${verb} Admin`, hint: "Create and run your own auctions", icon: ShieldCheck },
+    { v: "user" as const, label: "User", hint: "Browse & bid" },
+    { v: "admin" as const, label: "Admin", hint: "Manage auctions" },
   ];
   return (
-    <div role="radiogroup" aria-label="Account type" className="grid grid-cols-2 gap-2">
-      {options.map(({ v, label, hint, icon: Icon }) => (
-        <button
-          key={v}
-          type="button"
-          role="radio"
-          aria-checked={value === v}
-          onClick={() => onChange(v)}
-          className={cn(
-            "grid gap-0.5 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            value === v ? "border-primary bg-primary/5" : "hover:bg-muted/60",
-          )}
-        >
-          <span className="flex items-center gap-1.5 text-sm font-medium"><Icon className="size-4 text-brass" aria-hidden /> {label}</span>
-          <span className="text-xs text-muted-foreground">{hint}</span>
-        </button>
-      ))}
+    <div className="grid gap-3">
+      <p id="account-type-label" className="text-sm">Choose how you’ll use AURELOT</p>
+      <div role="radiogroup" aria-labelledby="account-type-label" className="grid grid-cols-2 gap-2">
+        {options.map(({ v, label, hint }) => (
+          <button
+            key={v}
+            type="button"
+            role="radio"
+            aria-checked={value === v}
+            onClick={() => onChange(v)}
+            className={cn(
+              "grid min-h-[76px] content-center gap-1 px-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oxblood",
+              value === v ? "bg-carbon text-white" : "border border-plinth bg-stone hover:bg-plinth",
+            )}
+          >
+            <span className="text-base font-medium">{label}{value === v && <span className="ml-2">✓ Selected</span>}</span>
+            <span className={cn("text-sm", value === v ? "text-white/80" : "text-muted-foreground")}>{hint}</span>
+          </button>
+        ))}
+      </div>
+      <p className="text-sm text-carbon/80">
+        {value === "admin"
+          ? "Admin selection does not grant access. Your account permissions are checked."
+          : "You can browse public auctions without an account."}
+      </p>
     </div>
   );
 }
@@ -50,8 +56,8 @@ export function AccountTypeTabs({ value, onChange, mode }: {
  */
 export function roleMismatch(selected: AccountType, role: UserProfile["role"]): string | null {
   if (role === "owner") return null;
-  if (selected === "admin" && role !== "admin") return "This is a User account. Choose “Sign in as User”.";
-  if (selected === "user" && role === "admin") return "This is an Admin account. Choose “Sign in as Admin”.";
+  if (selected === "admin" && role !== "admin") return "This account does not have Admin access. This is a User account: choose User, or use an authorised Admin account.";
+  if (selected === "user" && role === "admin") return "This is an Admin account. Choose Admin to sign in.";
   return null;
 }
 

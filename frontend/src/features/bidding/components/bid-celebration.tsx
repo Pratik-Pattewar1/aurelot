@@ -5,7 +5,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
-export type CelebrationKind = "submitted" | "revised";
+export type CelebrationKind = "submitted" | "revised" | "resubmitted";
 
 const COPY: Record<CelebrationKind, { title: string; body: string }> = {
   submitted: {
@@ -16,13 +16,17 @@ const COPY: Record<CelebrationKind, { title: string; body: string }> = {
     title: "Your bid has been successfully updated!",
     body: "Your latest sealed-bid revision has been securely recorded.",
   },
+  resubmitted: {
+    title: "Your new sealed bid has been recorded.",
+    body: "It replaces your withdrawn bid. Your earlier receipts and history remain available.",
+  },
 };
 
 // Deterministic confetti layout (no randomness between renders): x offset %, delay s, colour, rotation.
 const CONFETTI = Array.from({ length: 16 }, (_, i) => ({
   x: (i * 37) % 100,
   delay: (i % 6) * 0.08,
-  colour: ["var(--brass)", "#f5d061", "#ffffff", "var(--primary)"][i % 4],
+  colour: ["var(--oxblood)", "#DA4C25", "#ffffff", "var(--live)"][i % 4],
   rotate: (i * 53) % 360,
   drift: ((i * 29) % 40) - 20,
 }));

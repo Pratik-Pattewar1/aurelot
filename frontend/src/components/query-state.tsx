@@ -9,7 +9,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
   return (
     <div
       role="alert"
-      className="flex flex-col items-center gap-3 rounded-2xl border border-dashed p-10 text-center"
+      className="flex flex-col items-center gap-3 rounded-sm border border-plinth p-10 text-center"
     >
       <AlertTriangle className="size-8 text-destructive" aria-hidden />
       <p className="max-w-md text-sm text-muted-foreground">{message}</p>
@@ -24,7 +24,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
 
 export function EmptyState({ title, description }: { title: string; description?: string }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed p-12 text-center">
+    <div className="flex flex-col items-center gap-2 rounded-sm border border-plinth p-12 text-center">
       <Inbox className="size-8 text-muted-foreground" aria-hidden />
       <p className="font-medium">{title}</p>
       {description && <p className="max-w-md text-sm text-muted-foreground">{description}</p>}

@@ -11,11 +11,11 @@ const ROLE = { bidder: "User", admin: "Admin", owner: "Owner" } as const;
 
 export function AccountPanel() {
   const { data: me, isPending } = useMe();
-  if (isPending || !me) return <Skeleton className="h-40 rounded-2xl" />;
+  if (isPending || !me) return <Skeleton className="h-40 rounded-sm" />;
 
   return (
     <div className="grid gap-6">
-      <section className="grid gap-5 rounded-2xl bg-card p-6 ring-1 ring-foreground/10">
+      <section className="grid gap-5 rounded-sm bg-paper p-6 border border-plinth">
         <dl className="grid gap-2 text-sm sm:grid-cols-[140px_1fr]">
           <dt className="text-muted-foreground">Name</dt><dd>{me.full_name || "—"}</dd>
           <dt className="text-muted-foreground">Email</dt><dd>{me.email}</dd>

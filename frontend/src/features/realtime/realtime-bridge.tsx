@@ -53,6 +53,7 @@ export function RealtimeBridge() {
               void qc.invalidateQueries({ queryKey: ["results", id] });
               void qc.invalidateQueries({ queryKey: ["bids", "mine", id] });
             }
+            void qc.invalidateQueries({ queryKey: ["bids", "list"] });            // My Bids (status, results)
           })
         .subscribe();
     })();

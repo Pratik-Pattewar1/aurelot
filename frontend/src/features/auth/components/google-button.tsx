@@ -29,7 +29,7 @@ export function rememberMethod(method: SignInMethod) {
 
 export function PreviouslyUsed({ className }: { className?: string }) {
   return (
-    <span className={cn("rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground", className)}>
+    <span className={cn("rounded-sm bg-plinth px-1.5 py-0.5 text-[11px] font-medium text-carbon", className)}>
       Previously used
     </span>
   );
@@ -37,7 +37,7 @@ export function PreviouslyUsed({ className }: { className?: string }) {
 
 function GoogleMark() {
   return (
-    <svg viewBox="0 0 48 48" className="size-[18px]" aria-hidden>
+    <svg viewBox="0 0 48 48" className="size-5 shrink-0" aria-hidden>
       <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
       <path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
       <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
@@ -59,15 +59,15 @@ export function GoogleButton({ type, mode, next, lastMethod }: {
     <a
       href={`/auth/oauth/start?${params}`}
       data-testid="google-signin"
-      className="relative flex h-10 items-center justify-center gap-2.5 rounded-lg border bg-background px-3 text-sm font-medium transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative flex h-14 items-center justify-center gap-3 border border-carbon/35 bg-paper px-24 text-base font-medium transition-colors hover:bg-stone focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oxblood max-sm:justify-start max-sm:pl-4 max-sm:pr-28"
     >
       <GoogleMark />
-      Continue with Google
-      <span className="absolute right-2 top-1/2 -translate-y-1/2">
+      {mode === "signin" ? "Sign in with Google" : "Continue with Google"}
+      <span className="absolute right-3 top-1/2 -translate-y-1/2">
         {lastMethod === "google" ? (
           <PreviouslyUsed />
         ) : (
-          <span className="rounded-full bg-brass/15 px-1.5 py-0.5 text-[10px] font-medium text-foreground">Recommended</span>
+          <span className="rounded-sm bg-stone px-1.5 py-0.5 text-[11px] font-medium text-carbon">Recommended</span>
         )}
       </span>
     </a>
@@ -75,11 +75,5 @@ export function GoogleButton({ type, mode, next, lastMethod }: {
 }
 
 export function OrDivider({ label }: { label: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-3 text-xs text-muted-foreground">
-      <span className="h-px flex-1 bg-border" />
-      {label}
-      <span className="h-px flex-1 bg-border" />
-    </div>
-  );
+  return <div className="flex justify-center text-[15px] text-carbon/80">{label}</div>;
 }

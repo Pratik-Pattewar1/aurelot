@@ -1,14 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { AccountTypeTabs, destinationFor, roleMismatch, type AccountType } from "@/features/auth/account-type";
+import { AuthField, AuthNotice, AuthSubmit, AuthTextLink, authInput, PasswordInput } from "@/features/auth/components/auth-ui";
 import { ResendVerification } from "@/features/auth/components/email-actions";
 import { GoogleButton, OrDivider, PreviouslyUsed, rememberMethod, useLastMethod } from "@/features/auth/components/google-button";
 import { OAUTH_ERRORS } from "@/features/auth/oauth";
@@ -16,6 +12,7 @@ import { safeNextPath } from "@/features/auth/safe-next-path";
 import { ApiError } from "@/lib/api/client";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
+const BAD_CREDENTIALS = "Email or password is incorrect. Please try again.";
 const SUSPENDED = "This account has been suspended by the platform owner. Contact support if you think this is a mistake.";
 
 export function LoginForm() {
@@ -50,7 +47,7 @@ export function LoginForm() {
           ? OAUTH_ERRORS.email_not_confirmed
           : signInError.code === "user_banned"
             ? SUSPENDED
-            : "Incorrect email or password.",
+            : BAD_CREDENTIALS,
       );
       return;
     }
@@ -84,64 +81,46 @@ export function LoginForm() {
 
   const registerHref = `/register?type=${tab}${searchParams.get("next") ? `&next=${encodeURIComponent(safeNextPath(searchParams.get("next")))}` : ""}`;
 
+  const shownError = error ?? (callbackError
+    ? callbackError === "suspended"
+      ? SUSPENDED
+      : (OAUTH_ERRORS[callbackError] ?? "That sign-in link is invalid or has expired. Please sign in again.")
+    : null);
+  const fieldError = error === BAD_CREDENTIALS;
+
   return (
-    <form onSubmit={onSubmit} className="grid gap-5" noValidate={false}>
+    <form onSubmit={onSubmit} className="grid gap-7" noValidate={false}>
       <AccountTypeTabs value={tab} onChange={setTab} mode="signin" />
       {searchParams.get("reset") === "success" && !error && (
-        <Alert role="status" data-testid="reset-success">
-          <AlertDescription>Your password was changed. Sign in with your new password.</AlertDescription>
-        </Alert>
+        <AuthNotice tone="success" title="Password updated.">
+          <span data-testid="reset-success">Your password was changed. Sign in with your new password.</span>
+        </AuthNotice>
       )}
       {searchParams.get("deleted") === "1" && !error && (
-        <Alert role="status"><AlertDescription>Your account has been deleted.</AlertDescription></Alert>
+        <AuthNotice tone="success">Your account has been deleted.</AuthNotice>
       )}
-      {(error || callbackError) && (
-        <Alert variant="destructive" role="alert">
-          <AlertDescription>
-            {error ??
-              (callbackError === "suspended"
-                ? SUSPENDED
-                : (OAUTH_ERRORS[callbackError ?? ""] ?? "That sign-in link is invalid or has expired. Please sign in again."))}
-          </AlertDescription>
-        </Alert>
-      )}
+      {shownError && <AuthNotice tone="error">{shownError}</AuthNotice>}
       {unverified && <ResendVerification email={unverified} next={safeNextPath(searchParams.get("next"))} />}
 
-      <GoogleButton type={tab} mode="signin" next={searchParams.get("next")} lastMethod={lastMethod} />
-      <OrDivider label={<span className="flex items-center gap-1.5">or sign in with email {lastMethod === "password" && <PreviouslyUsed />}</span>} />
-
-      <div className="grid gap-2">
-        <Label htmlFor="email">Email</Label>
-        <Input id="email" name="email" type="email" autoComplete="email" required className="h-10" />
+      <div className="grid gap-5">
+        <GoogleButton type={tab} mode="signin" next={searchParams.get("next")} lastMethod={lastMethod} />
+        <OrDivider label={<span className="flex items-center gap-1.5">or continue with email {lastMethod === "password" && <PreviouslyUsed />}</span>} />
       </div>
 
-      <div className="grid gap-2">
-        <div className="flex items-center justify-between">
-          <Label htmlFor="password">Password</Label>
-          <Link href="/forgot-password" className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
-            Forgot password?
-          </Link>
-        </div>
-        <Input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          className="h-10"
-        />
-      </div>
+      <AuthField id="email" label="Email address" required error={fieldError ? "Check your details and try again." : null}>
+        <input id="email" name="email" type="email" autoComplete="email" required placeholder="you@example.com"
+               aria-invalid={fieldError || undefined} aria-describedby={fieldError ? "email-error" : undefined} className={authInput} />
+      </AuthField>
 
-      <Button type="submit" size="lg" className="h-10" disabled={pending}>
-        {pending ? "Signing in…" : tab === "admin" ? "Sign in as Admin" : "Sign in"}
-      </Button>
+      <AuthField id="password" label="Password" required>
+        <PasswordInput id="password" name="password" autoComplete="current-password" invalid={fieldError} />
+      </AuthField>
 
-      <p className="text-center text-sm text-muted-foreground">
-        New here?{" "}
-        <Link href={registerHref} className="font-medium text-foreground underline-offset-4 hover:underline">
-          {tab === "admin" ? "Create an admin account" : "Create an account"}
-        </Link>
-      </p>
+      <AuthTextLink href="/forgot-password">Forgot password?</AuthTextLink>
+
+      <AuthSubmit pending={pending} pendingLabel="Signing in…">{tab === "admin" ? "Sign in as Admin" : "Sign in"}</AuthSubmit>
+
+      <AuthTextLink href={registerHref}>New to AURELOT? Create account</AuthTextLink>
     </form>
   );
 }

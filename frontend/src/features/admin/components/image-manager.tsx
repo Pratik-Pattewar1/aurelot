@@ -54,9 +54,9 @@ export function ImageManager({ auction }: { auction: AuctionAdminDetail }) {
   }
 
   return (
-    <section className="grid gap-4 rounded-2xl bg-card p-6 ring-1 ring-foreground/10" aria-labelledby="images-title">
+    <section className="grid gap-4 rounded-sm bg-paper p-6 border border-plinth" aria-labelledby="images-title">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 id="images-title" className="font-heading text-2xl">Photos</h2>
+        <h2 id="images-title" className="text-2xl font-medium">Photos</h2>
         <span className="text-xs text-muted-foreground">{auction.images.length} / {MAX_IMAGES}</span>
       </div>
 
@@ -74,17 +74,17 @@ export function ImageManager({ auction }: { auction: AuctionAdminDetail }) {
           label={`${auction.title} photos`}
           sizes="(min-width: 1024px) 360px, 90vw"
           imageClassName="object-contain"
-          className="aspect-[4/3] rounded-xl bg-muted ring-1 ring-foreground/10"
+          className="aspect-[4/3] rounded-sm bg-stone border border-plinth"
         />
       )}
 
       {auction.images.length > 0 && (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {auction.images.map((img) => (
-            <li key={img.id} className="group relative aspect-square overflow-hidden rounded-xl bg-muted ring-1 ring-foreground/10">
+            <li key={img.id} className="group relative aspect-square overflow-hidden rounded-sm bg-stone border border-plinth">
               <Image src={img.url} alt={img.alt_text || auction.title} fill sizes="(min-width: 640px) 200px, 45vw" className="object-cover" />
               {img.is_primary && (
-                <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-brass px-2 py-0.5 text-[11px] font-medium text-brass-foreground">
+                <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-sm bg-oxblood px-2 py-0.5 text-[11px] font-medium text-white">
                   <Star className="size-3 fill-current" aria-hidden /> Cover
                 </span>
               )}
@@ -113,8 +113,8 @@ export function ImageManager({ auction }: { auction: AuctionAdminDetail }) {
           onDragLeave={() => setDragging(false)}
           onDrop={(e) => { e.preventDefault(); setDragging(false); void handleFiles(e.dataTransfer.files); }}
           className={cn(
-            "grid justify-items-center gap-2 rounded-xl border border-dashed p-6 text-center transition-colors",
-            dragging && "border-brass bg-brass/5",
+            "grid justify-items-center gap-2 rounded-sm border border-plinth p-6 text-center transition-colors",
+            dragging && "border-brass bg-oxblood/5",
           )}
         >
           {upload.isPending ? <Loader2 className="size-6 animate-spin text-muted-foreground" aria-hidden />

@@ -28,8 +28,8 @@ interface Run {
 
 const RISK = {
   high: "bg-destructive/10 text-destructive ring-destructive/25",
-  medium: "bg-brass/15 text-brass-foreground ring-brass/30 dark:text-brass",
-  low: "bg-muted text-muted-foreground ring-border",
+  medium: "bg-oxblood/10 text-oxblood ring-oxblood/30 dark:text-oxblood",
+  low: "bg-stone text-muted-foreground ring-border",
 } as const;
 const EDGE_COLOUR: Record<string, string> = { shared_device: "var(--destructive)", shared_network: "var(--brass)", frequent_copartner: "var(--muted-foreground)" };
 
@@ -55,7 +55,7 @@ export function IntegrityDashboard() {
         </Button>
       </div>
 
-      {latest.isPending ? <Skeleton className="h-64 rounded-2xl" /> : latest.error ? <ErrorState error={latest.error} onRetry={() => latest.refetch()} /> :
+      {latest.isPending ? <Skeleton className="h-64 rounded-sm" /> : latest.error ? <ErrorState error={latest.error} onRetry={() => latest.refetch()} /> :
         !latest.data.run ? <EmptyState title="No analysis yet" description="Run the analysis to score recent bidding activity." /> : (
           <>
             <ModelCard run={latest.data.run} />
@@ -72,17 +72,17 @@ export function IntegrityDashboard() {
 function ModelCard({ run }: { run: Run }) {
   const m = run.metrics;
   const metric = (label: string, value: unknown) => value === undefined || value === null ? null : (
-    <div className="rounded-xl bg-muted/50 px-3 py-2"><dt className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</dt><dd className="font-heading text-2xl tabular-nums">{String(value)}</dd></div>
+    <div className="rounded-sm bg-stone px-3 py-2"><dt className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</dt><dd className="font-heading text-2xl tabular-nums">{String(value)}</dd></div>
   );
   return (
-    <section className="grid gap-4 rounded-2xl bg-card p-6 ring-1 ring-foreground/10">
+    <section className="grid gap-4 rounded-sm bg-paper p-6 border border-plinth">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-heading text-2xl">Analysis</h2>
+        <h2 className="text-2xl font-medium">Latest analysis</h2>
         <p className="text-xs text-muted-foreground">{run.model_version} · {formatDateTime(run.ran_at)}</p>
       </div>
       {m.ml_used === false && (
-        <p className="flex items-start gap-2 rounded-xl bg-brass/10 p-3 text-sm ring-1 ring-brass/25" role="status">
-          <Info className="mt-0.5 size-4 shrink-0 text-brass" aria-hidden />
+        <p className="flex items-start gap-2 rounded-sm bg-oxblood/5 p-3 text-sm ring-1 ring-oxblood/25" role="status">
+          <Info className="mt-0.5 size-4 shrink-0 text-oxblood" aria-hidden />
           Insufficient real bidding activity for a reliable ML assessment. Rule-based indicators are currently being used.
         </p>
       )}
@@ -122,7 +122,7 @@ function FlagCard({ flag, queryKey }: { flag: Flag; queryKey: unknown[] }) {
     onSuccess: () => { void qc.invalidateQueries({ queryKey }); toast.success("Review saved"); },
   });
   return (
-    <article className="grid gap-3 rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
+    <article className="grid gap-3 rounded-sm bg-paper p-5 border border-plinth">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate font-medium">{flag.subject_label}</p>
@@ -130,14 +130,14 @@ function FlagCard({ flag, queryKey }: { flag: Flag; queryKey: unknown[] }) {
         </div>
         <div className="flex items-center gap-2">
           <span className="text-xs tabular-nums text-muted-foreground">anomaly {Math.round(flag.anomaly_score * 100)}%</span>
-          <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset", RISK[flag.risk_level])}>{flag.risk_level}</span>
+          <span className={cn("rounded-sm px-2 py-0.5 text-xs font-medium ring-1 ring-inset", RISK[flag.risk_level])}>{flag.risk_level}</span>
         </div>
       </div>
       {flag.indicators.length > 0 ? (
         <ul className="grid gap-1.5 text-sm">
           {flag.indicators.map((i) => (
             <li key={i.code} className="grid gap-0.5">
-              <span className="flex items-start gap-1.5"><ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-brass" aria-hidden />{i.explanation}</span>
+              <span className="flex items-start gap-1.5"><ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-oxblood" aria-hidden />{i.explanation}</span>
               <span className="pl-5 text-xs text-muted-foreground">Possible innocent reason: {i.benign_explanation}</span>
             </li>
           ))}
@@ -171,8 +171,8 @@ function RelationshipGraph({ graph }: { graph: Graph }) {
     y: c + r * Math.sin((2 * Math.PI * i) / Math.max(nodes.length, 1) - Math.PI / 2),
   }]));
   return (
-    <section className="grid content-start gap-3 rounded-2xl bg-card p-5 ring-1 ring-foreground/10" aria-labelledby="graph-title">
-      <h2 id="graph-title" className="font-heading text-xl">Relationships</h2>
+    <section className="grid content-start gap-3 rounded-sm bg-paper p-5 border border-plinth" aria-labelledby="graph-title">
+      <h2 id="graph-title" className="text-2xl font-medium">Relationships</h2>
       {nodes.length === 0 ? <p className="text-sm text-muted-foreground">No linked accounts found.</p> : (
         <>
           <svg viewBox={`0 0 ${size} ${size}`} className="w-full" role="img"
@@ -195,8 +195,8 @@ function RelationshipGraph({ graph }: { graph: Graph }) {
           </svg>
           <ul className="flex flex-wrap gap-3 text-xs text-muted-foreground">
             <li className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-destructive" /> shared device</li>
-            <li className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-brass" /> shared network</li>
-            <li className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-muted-foreground" /> often bid together</li>
+            <li className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-oxblood" /> shared network</li>
+            <li className="flex items-center gap-1.5"><span className="h-0.5 w-4 bg-stone-foreground" /> often bid together</li>
           </ul>
           <ol className="grid gap-1 text-xs">
             {graph.clusters.slice(0, 5).map((c, i) => <li key={i} className="break-words"><strong>Group {i + 1}:</strong> {c.join(", ")}</li>)}

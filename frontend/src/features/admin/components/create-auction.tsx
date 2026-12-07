@@ -42,12 +42,12 @@ export function CreateAuction() {
 
   return (
     <div className="mx-auto grid max-w-3xl gap-8">
-      <Link href="/admin" className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden /> Control room
+      <Link href="/admin" className="inline-flex w-fit items-center gap-1.5 text-[15px] text-oxblood hover:underline">
+        <ArrowLeft className="size-4" aria-hidden /> Auction control room
       </Link>
       <header className="grid gap-2">
-        <p className="text-sm font-medium uppercase tracking-[0.2em] text-brass">New auction</p>
-        <h1 className="font-heading text-4xl tracking-tight">Create a listing</h1>
+        <p className="eyebrow text-oxblood">Admin / New auction</p>
+        <h1 className="font-heading text-4xl leading-[1.05] tracking-tight sm:text-5xl">Create a listing</h1>
         <p className="text-muted-foreground">
           It is saved as a private draft. You can add photos and review everything before publishing.
         </p>
@@ -62,7 +62,7 @@ export function CreateAuction() {
         }}
       />
 
-      <div className="rounded-2xl bg-card p-6 ring-1 ring-foreground/10 sm:p-8">
+      <div>
         <AuctionForm key={formKey} prefill={prefill} submitLabel="Save draft" pending={create.isPending}
                      error={create.error} onSubmit={submit} />
       </div>

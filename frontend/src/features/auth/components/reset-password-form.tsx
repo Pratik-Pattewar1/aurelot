@@ -1,13 +1,8 @@
 "use client";
 
-import { CheckCircle2 } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { AuthField, AuthHeading, AuthNotice, AuthSecondary, AuthSubmit, AuthTextLink, PasswordInput } from "@/features/auth/components/auth-ui";
 import { isRecentRecovery } from "@/features/auth/oauth";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -58,47 +53,43 @@ export function ResetPasswordForm() {
     setState("done");
   }
 
-  if (state === "checking") return <p className="text-sm text-muted-foreground" role="status">Checking your reset link…</p>;
+  if (state === "checking") return <p className="text-[15px] text-muted-foreground" role="status">Checking your reset link…</p>;
   if (state === "invalid") {
     return (
-      <div className="grid gap-4" data-testid="reset-invalid">
-        <Alert variant="destructive" role="alert">
-          <AlertDescription>
-            This page only works right after opening a password-reset link, and each link works once. The link may have
-            expired or already been used.
-          </AlertDescription>
-        </Alert>
-        <Link href="/forgot-password" className="text-sm font-medium underline-offset-4 hover:underline">Request a new reset link</Link>
+      <div className="grid gap-7" data-testid="reset-invalid">
+        <AuthHeading title="This reset link can no longer be used."
+                     description="Reset links only work for a short time and only once. This page only works right after opening a password-reset link." />
+        <AuthNotice tone="error" title="Link status">Expired, invalid or already used · cannot be used. Request a new link and use it straight away.</AuthNotice>
+        <AuthSecondary href="/forgot-password">Request a new reset link</AuthSecondary>
+        <AuthTextLink href="/login">Return to sign in</AuthTextLink>
       </div>
     );
   }
   if (state === "done") {
     return (
-      <div className="grid gap-4 text-center" role="status" data-testid="reset-done">
-        <CheckCircle2 className="mx-auto size-10 text-brass" aria-hidden />
-        <h2 className="font-heading text-2xl">Password updated</h2>
-        <p className="text-sm text-muted-foreground">
-          Your password was changed and every device was signed out. Sign in with your new password.
-        </p>
-        <Link href="/login?reset=success" className="text-sm font-medium underline-offset-4 hover:underline">Go to sign in</Link>
+      <div className="grid gap-7" role="status" data-testid="reset-done">
+        <AuthHeading title="Password updated." description="Your password was changed and every device was signed out. Sign in with your new password." />
+        <AuthNotice tone="success">All sessions ended · New password active</AuthNotice>
+        <AuthSecondary href="/login?reset=success">Go to sign in</AuthSecondary>
       </div>
     );
   }
   return (
-    <form onSubmit={onSubmit} className="grid gap-5">
-      {error && (
-        <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>
-      )}
-      <div className="grid gap-2">
-        <Label htmlFor="password">New password</Label>
-        <Input id="password" name="password" type="password" autoComplete="new-password" required minLength={MIN_PASSWORD} className="h-10" />
-        <p className="text-xs text-muted-foreground">At least {MIN_PASSWORD} characters.</p>
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="confirm">Confirm new password</Label>
-        <Input id="confirm" name="confirm" type="password" autoComplete="new-password" required className="h-10" />
-      </div>
-      <Button type="submit" size="lg" className="h-10" disabled={busy}>{busy ? "Saving…" : "Set new password"}</Button>
-    </form>
+    <div className="grid gap-7">
+      <AuthHeading title="Choose a new password."
+                   description="Your reset link is valid. Choose a new password for your AURELOT account. Afterwards every device is signed out." />
+      <form onSubmit={onSubmit} className="grid gap-7">
+        {error && <AuthNotice tone="error">{error}</AuthNotice>}
+        <AuthField id="password" label="New password" required>
+          <PasswordInput id="password" name="password" autoComplete="new-password" minLength={MIN_PASSWORD} invalid={Boolean(error)} />
+        </AuthField>
+        <AuthField id="confirm" label="Confirm new password" required
+                   hint={`Password policy: at least ${MIN_PASSWORD} characters, and different from your previous password. Use Show to check what you typed.`}>
+          <PasswordInput id="confirm" name="confirm" autoComplete="new-password" invalid={Boolean(error)} describedBy="confirm-hint" />
+        </AuthField>
+        <AuthSubmit pending={busy} pendingLabel="Saving…">Set new password</AuthSubmit>
+        <AuthTextLink href="/login">Return to sign in</AuthTextLink>
+      </form>
+    </div>
   );
 }

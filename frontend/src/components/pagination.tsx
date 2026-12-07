@@ -22,10 +22,10 @@ export function Pagination({ page, pages, onChange, label = "Pagination" }: {
   page: number; pages: number; onChange: (page: number) => void; label?: string;
 }) {
   if (pages <= 1) return null;
-  const btn = "inline-flex h-9 min-w-9 items-center justify-center gap-1 rounded-lg px-2.5 text-sm font-medium ring-1 ring-foreground/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40";
+  const btn = "inline-flex h-9 min-w-9 items-center justify-center gap-1 rounded-sm px-2.5 text-sm font-medium border border-plinth transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40";
   return (
     <nav aria-label={label} className="flex flex-wrap items-center justify-center gap-1.5">
-      <button type="button" className={cn(btn, "hover:bg-muted")} disabled={page <= 1} onClick={() => onChange(page - 1)}>
+      <button type="button" className={cn(btn, "hover:bg-stone")} disabled={page <= 1} onClick={() => onChange(page - 1)}>
         <ChevronLeft className="size-4" aria-hidden /> Previous
       </button>
       {pageItems(page, pages).map((p, i) =>
@@ -34,12 +34,12 @@ export function Pagination({ page, pages, onChange, label = "Pagination" }: {
         ) : (
           <button key={p} type="button" aria-label={`Page ${p}`} aria-current={p === page ? "page" : undefined}
                   onClick={() => onChange(p)}
-                  className={cn(btn, p === page ? "bg-primary text-primary-foreground ring-primary" : "hover:bg-muted")}>
+                  className={cn(btn, p === page ? "bg-primary text-primary-foreground ring-primary" : "hover:bg-stone")}>
             {p}
           </button>
         ),
       )}
-      <button type="button" className={cn(btn, "hover:bg-muted")} disabled={page >= pages} onClick={() => onChange(page + 1)}>
+      <button type="button" className={cn(btn, "hover:bg-stone")} disabled={page >= pages} onClick={() => onChange(page + 1)}>
         Next <ChevronRight className="size-4" aria-hidden />
       </button>
       <span className="w-full text-center text-xs text-muted-foreground sm:w-auto sm:pl-2" aria-live="polite">Page {page} of {pages}</span>

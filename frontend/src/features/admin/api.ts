@@ -7,17 +7,21 @@ import type { AuctionAdmin, AuctionAdminDetail, AuctionInput, AuctionStatus, Pag
 
 export const adminKeys = {
   all: ["admin", "auctions"] as const,
-  list: (filters: { status?: AuctionStatus; q?: string }) => ["admin", "auctions", "list", filters] as const,
+  list: (filters: { status?: AuctionStatus; q?: string; page?: number }) => ["admin", "auctions", "list", filters] as const,
   detail: (id: string) => ["admin", "auctions", "detail", id] as const,
 };
 
 const base = (id: string) => `/admin/auctions/${encodeURIComponent(id)}`;
 
-export function useAdminAuctions(filters: { status?: AuctionStatus; q?: string }) {
+/** Control-room page size. The API caps a page at 100; paging keeps every auction reachable. */
+export const ADMIN_PAGE_SIZE = 20;
+
+export function useAdminAuctions(filters: { status?: AuctionStatus; q?: string; page?: number }) {
+  const page = Math.max(1, filters.page ?? 1);
   return useQuery({
-    queryKey: adminKeys.list(filters),
+    queryKey: adminKeys.list({ ...filters, page }),
     queryFn: () => {
-      const params = new URLSearchParams({ limit: "100" });
+      const params = new URLSearchParams({ limit: String(ADMIN_PAGE_SIZE), offset: String((page - 1) * ADMIN_PAGE_SIZE) });
       if (filters.status) params.set("status", filters.status);
       if (filters.q) params.set("q", filters.q);
       return authedApi<Page<AuctionAdmin>>(`/admin/auctions?${params}`);

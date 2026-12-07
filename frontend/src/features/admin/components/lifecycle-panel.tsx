@@ -74,9 +74,9 @@ export function LifecyclePanel({ auction }: { auction: AuctionAdminDetail }) {
   }
 
   return (
-    <section className="grid gap-5 rounded-2xl bg-card p-6 ring-1 ring-foreground/10" aria-labelledby="lifecycle-title">
+    <section className="grid gap-5 rounded-sm bg-paper p-6 border border-plinth" aria-labelledby="lifecycle-title">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="lifecycle-title" className="font-heading text-2xl">Lifecycle</h2>
+        <h2 id="lifecycle-title" className="text-2xl font-medium">Lifecycle</h2>
         <StatusBadge status={s} />
       </div>
 
@@ -94,9 +94,9 @@ export function LifecyclePanel({ auction }: { auction: AuctionAdminDetail }) {
             return (
               <li key={stage.status} className="grid justify-items-center gap-1.5 text-center" aria-current={current ? "step" : undefined}>
                 <span className={cn(
-                  "grid size-7 place-items-center rounded-full border text-xs",
+                  "grid size-7 place-items-center rounded-sm border text-xs",
                   reached ? "border-transparent bg-primary text-primary-foreground" : "text-muted-foreground",
-                  current && "ring-2 ring-brass ring-offset-2 ring-offset-card",
+                  current && "ring-2 ring-oxblood ring-offset-2 ring-offset-card",
                 )}>
                   {reached && !current ? <Check className="size-3.5" aria-hidden /> : ORDER[stage.status] + 1}
                 </span>
@@ -126,7 +126,7 @@ export function LifecyclePanel({ auction }: { auction: AuctionAdminDetail }) {
 
       <div className="grid gap-2">
         {s === "draft" && (
-          <Button size="lg" className="h-10" onClick={() => setDialog("publish")} disabled={mutation.isPending}>
+          <Button size="lg" className="h-12 justify-start rounded-sm px-5" onClick={() => setDialog("publish")} disabled={mutation.isPending}>
             <Rocket aria-hidden /> {goesLiveNow ? "Publish & go live now" : "Publish & schedule"}
           </Button>
         )}

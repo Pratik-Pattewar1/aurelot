@@ -31,9 +31,9 @@ export function AdminResults({ auction }: { auction: AuctionAdminDetail }) {
   const { data, isPending, error } = useAdminResults(auction.id, closed);
 
   return (
-    <section className="grid gap-4 rounded-2xl bg-card p-6 ring-1 ring-foreground/10" aria-labelledby="admin-results-title">
-      <h2 id="admin-results-title" className="flex items-center gap-2 font-heading text-2xl">
-        <Users className="size-5 text-brass" aria-hidden /> Bid Results &amp; Participants
+    <section className="grid gap-4 rounded-sm bg-paper p-6 border border-plinth" aria-labelledby="admin-results-title">
+      <h2 id="admin-results-title" className="flex items-center gap-2 text-2xl font-medium">
+        <Users className="size-5 text-oxblood" aria-hidden /> Bid Results &amp; Participants
       </h2>
 
       {!closed ? (
@@ -75,10 +75,10 @@ export function AdminResults({ auction }: { auction: AuctionAdminDetail }) {
           </dl>
 
           {data.bids.length > 0 && (
-            <div className="overflow-x-auto rounded-xl ring-1 ring-foreground/10">
+            <div className="overflow-x-auto rounded-sm border border-plinth">
               <table className="w-full min-w-[560px] text-sm">
                 <caption className="sr-only">Participants and their final sealed bids</caption>
-                <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+                <thead className="bg-stone text-left text-xs text-muted-foreground">
                   <tr>
                     <th scope="col" className="px-3 py-2 font-medium">Bidder</th>
                     <th scope="col" className="px-3 py-2 text-right font-medium">Final bid</th>
@@ -140,7 +140,7 @@ function Sealed({ auction }: { auction: AuctionAdminDetail }) {
         <span className="text-sm text-muted-foreground">sealed bid{auction.bid_count === 1 ? "" : "s"}</span>
       </div>
       <p className="flex gap-2 text-sm text-muted-foreground">
-        <Icon className="mt-0.5 size-4 shrink-0 text-brass" aria-hidden /> {text}
+        <Icon className="mt-0.5 size-4 shrink-0 text-oxblood" aria-hidden /> {text}
       </p>
     </div>
   );
@@ -148,7 +148,7 @@ function Sealed({ auction }: { auction: AuctionAdminDetail }) {
 
 function Stat({ label, value, strong, className }: { label: string; value: string; strong?: boolean; className?: string }) {
   return (
-    <div className={cn("grid gap-0.5 rounded-xl bg-muted/40 p-3", className)}>
+    <div className={cn("grid gap-0.5 rounded-sm bg-stone p-3", className)}>
       <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</dt>
       <dd className={cn("tabular-nums", strong ? "font-heading text-xl" : "text-sm font-medium")}>{value}</dd>
     </div>

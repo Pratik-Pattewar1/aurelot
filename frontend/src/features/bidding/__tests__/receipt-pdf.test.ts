@@ -27,7 +27,7 @@ describe("PDF bid receipt", () => {
     expect(text.startsWith("%PDF-")).toBe(true);
     expect(text.trimEnd().endsWith("%%EOF")).toBe(true);
     for (const needle of [
-      "Silent Bid Network", "CONFIDENTIAL", "Vintage camera", AUCTION, BIDDER, "Asha Rao", "INR 3,500.50",
+      "AURELOT", "Sealed Bid Receipt", "CONFIDENTIAL", "Vintage camera", AUCTION, BIDDER, "Asha Rao", "INR 3,500.50",
       r.commitment.slice(0, 32), r.commitment.slice(32), NONCE.slice(0, 32), NONCE.slice(32), "SHA-256", "AES-256-GCM",
       receiptReference(r), "sha256sum",
     ]) expect(text, `missing: ${needle}`).toContain(needle);
@@ -50,5 +50,23 @@ describe("PDF bid receipt", () => {
     const r = await receipt();
     expect(receiptFilename(r)).toBe(`sealed-bid-receipt-${AUCTION}.pdf`);
     expect(receiptReference(r)).toMatch(/^SBN-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-R2$/);
+  });
+});
+
+describe("logo path parser", () => {
+  it("parses the absolute commands used by the outlined logo", async () => {
+    const { parseSvgPath } = await import("../receipt-pdf");
+    expect(parseSvgPath("M1 2H5V6L7 8C1 2 3 4 5 6Z")).toEqual([
+      ["M", 1, 2], ["L", 5, 2], ["L", 5, 6], ["L", 7, 8], ["C", 1, 2, 3, 4, 5, 6], ["Z"],
+    ]);
+  });
+  it("parses every approved logo path without leftovers", async () => {
+    const { parseSvgPath } = await import("../receipt-pdf");
+    const { LOGO_AUREL, LOGO_SEAL, LOGO_SYMBOL, LOGO_T } = await import("@/lib/brand-paths");
+    for (const d of [LOGO_SYMBOL, LOGO_AUREL, LOGO_SEAL, LOGO_T]) {
+      const ops = parseSvgPath(d);
+      expect(ops.length).toBeGreaterThan(5);
+      expect(ops.flat().every((v) => typeof v === "string" || Number.isFinite(v))).toBe(true);
+    }
   });
 });

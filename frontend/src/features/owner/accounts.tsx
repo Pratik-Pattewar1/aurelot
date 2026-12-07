@@ -58,11 +58,11 @@ export function ipText(a: Pick<Account, "ip_address" | "geo_status">): string {
 
 export function PeriodFilter({ value, onChange }: { value: Period; onChange: (p: Period) => void }) {
   return (
-    <div role="group" aria-label="Registration period" className="inline-flex flex-wrap rounded-full bg-muted p-1">
+    <div role="group" aria-label="Registration period" className="flex flex-wrap gap-2">
       {PERIODS.map((p) => (
         <button key={p.value} type="button" aria-pressed={value === p.value} onClick={() => onChange(p.value)}
-                className={cn("rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground",
-                              value === p.value && "bg-background text-foreground shadow-sm")}>
+                className={cn("h-10 border px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-oxblood",
+                              value === p.value ? "border-oxblood bg-oxblood text-white" : "border-plinth text-oxblood hover:bg-stone")}>
           {p.label}
         </button>
       ))}
@@ -72,8 +72,8 @@ export function PeriodFilter({ value, onChange }: { value: Period; onChange: (p:
 
 function StatusPill({ suspended }: { suspended: boolean }) {
   return (
-    <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium",
-                        suspended ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success")}>
+    <span className={cn("rounded-sm px-2 py-0.5 text-xs font-medium",
+                        suspended ? "bg-oxblood/10 text-oxblood" : "bg-[#dce7df] text-[#1f4a36]")}>
       {suspended ? "Suspended" : "Active"}
     </span>
   );
@@ -118,11 +118,11 @@ export function AccountDirectory({ role, onlySuspended = false }: { role: "bidde
           )}
         </div>
       )}
-      {isPending ? <Skeleton className="h-48 rounded-2xl" /> : error ? <ErrorState error={error} onRetry={() => refetch()} /> :
+      {isPending ? <Skeleton className="h-48 rounded-sm" /> : error ? <ErrorState error={error} onRetry={() => refetch()} /> :
         items.length === 0 ? <EmptyState title={onlySuspended ? "No suspended accounts" : "No registrations in this period"} description="" /> : (
-          <div className="overflow-x-auto rounded-xl ring-1 ring-foreground/10">
+          <div className="overflow-x-auto rounded-sm border border-plinth">
             <table className="w-full min-w-[900px] text-sm">
-              <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+              <thead className="bg-stone text-left text-xs text-muted-foreground">
                 <tr>
                   {["Name", "Email", "Registration date", "Time", "Location (approx.)", admins ? "Registration IP · auctions (created / published / completed)" : "Registration IP",
                     "Last sign-in", "Method", "Status", "Actions"].map((h) => <th key={h} scope="col" className="px-3 py-2 font-medium">{h}</th>)}

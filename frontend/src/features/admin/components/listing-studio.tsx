@@ -41,7 +41,7 @@ const REASONS: Record<string, string> = {
 
 const CONFIDENCE_STYLE = {
   high: "bg-success/12 text-success ring-success/25",
-  medium: "bg-brass/15 text-brass-foreground ring-brass/30 dark:text-brass",
+  medium: "bg-oxblood/10 text-oxblood ring-oxblood/30 dark:text-oxblood",
   low: "bg-destructive/10 text-destructive ring-destructive/25",
 } as const;
 
@@ -86,11 +86,11 @@ export function ListingStudio({ onApply, onPhoto }: {
   }
 
   return (
-    <section className="grid gap-4 rounded-2xl bg-card p-6 ring-1 ring-foreground/10 sm:p-8" aria-labelledby="studio-title">
+    <section className="grid gap-4 rounded-sm bg-paper p-6 border border-plinth sm:p-8" aria-labelledby="studio-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-1">
-          <h2 id="studio-title" className="flex items-center gap-2 font-heading text-2xl">
-            <Sparkles className="size-5 text-brass" aria-hidden /> AI Listing Studio
+          <h2 id="studio-title" className="flex items-center gap-2 text-2xl font-medium">
+            <Sparkles className="size-5 text-oxblood" aria-hidden /> AI Listing Studio
           </h2>
           <p className="max-w-xl text-sm text-muted-foreground">
             Add a photo and get a suggested title, description and category. Nothing is saved until you review the form below and click Save draft.
@@ -99,7 +99,7 @@ export function ListingStudio({ onApply, onPhoto }: {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-[180px_minmax(0,1fr)]">
-        <div className="relative grid aspect-square place-items-center overflow-hidden rounded-xl border border-dashed bg-muted/40">
+        <div className="relative grid aspect-square place-items-center overflow-hidden rounded-sm border border-plinth bg-stone">
           {preview ? (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
@@ -145,22 +145,22 @@ export function ListingStudio({ onApply, onPhoto }: {
           )}
 
           {s && (
-            <div className="grid min-w-0 gap-3 rounded-xl bg-muted/40 p-4 text-sm" aria-live="polite">
+            <div className="grid min-w-0 gap-3 rounded-sm bg-stone p-4 text-sm" aria-live="polite">
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="rounded-full bg-background px-2 py-0.5 ring-1 ring-foreground/10">
+                <span className="rounded-sm bg-background px-2 py-0.5 border border-plinth">
                   {s.source === "gemini" ? `AI · ${s.model}${s.cached ? " · cached" : ""}` : "Template (AI unavailable)"}
                 </span>
                 {s.identification_confidence && (
-                  <span className={cn("rounded-full px-2 py-0.5 ring-1 ring-inset", CONFIDENCE_STYLE[s.identification_confidence])}>
+                  <span className={cn("rounded-sm px-2 py-0.5 ring-1 ring-inset", CONFIDENCE_STYLE[s.identification_confidence])}>
                     {s.identification_confidence} confidence
                   </span>
                 )}
-                {s.category && <span className="rounded-full bg-background px-2 py-0.5 ring-1 ring-foreground/10">{s.category}</span>}
+                {s.category && <span className="rounded-sm bg-background px-2 py-0.5 border border-plinth">{s.category}</span>}
               </div>
 
               {s.source === "template" && (
                 <p className="flex items-start gap-2 text-muted-foreground">
-                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-brass" aria-hidden />
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-oxblood" aria-hidden />
                   AI suggestions are unavailable because {REASONS[s.fallback_reason ?? ""] ?? "of a temporary problem"}. A writing template was prepared instead.
                 </p>
               )}
@@ -175,7 +175,7 @@ export function ListingStudio({ onApply, onPhoto }: {
               )}
               {s.tags.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">{s.tags.map((t) => (
-                  <span key={t} className="rounded-md bg-background px-1.5 py-0.5 text-xs ring-1 ring-foreground/10">#{t}</span>
+                  <span key={t} className="rounded-md bg-background px-1.5 py-0.5 text-xs border border-plinth">#{t}</span>
                 ))}</div>
               )}
               {s.attributes.length > 0 && (

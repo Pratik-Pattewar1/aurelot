@@ -106,7 +106,7 @@ export function DangerZone({ email }: { email: string | null }) {
   }
 
   return (
-    <section className="grid gap-3 rounded-2xl border border-destructive/40 p-6" aria-labelledby="danger-zone" data-testid="danger-zone">
+    <section className="grid gap-3 rounded-sm border border-destructive/40 p-6" aria-labelledby="danger-zone" data-testid="danger-zone">
       <h2 id="danger-zone" className="flex items-center gap-2 font-heading text-xl text-destructive">
         <AlertTriangle className="size-5" aria-hidden /> Danger zone
       </h2>
@@ -183,7 +183,7 @@ export function DangerZone({ email }: { email: string | null }) {
                 <p className="text-muted-foreground">You signed up with Google. Confirm with the same Google account ({email}); you will come back here.</p>
                 <a href={`/auth/oauth/start?mode=reauth&next=${encodeURIComponent("/account?delete=confirm")}`}
                   data-testid="reauth-google"
-                  className="inline-flex h-10 items-center justify-center rounded-lg border px-3 text-sm font-medium hover:bg-muted/60">
+                  className="inline-flex h-10 items-center justify-center rounded-sm border px-3 text-sm font-medium hover:bg-stone">
                   Confirm with Google
                 </a>
               </div>

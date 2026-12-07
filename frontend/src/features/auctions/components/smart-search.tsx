@@ -1,13 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Search, Sparkles, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Search, X } from "lucide-react";
 import { useState } from "react";
 
 import { Pagination } from "@/components/pagination";
 import { EmptyState, ErrorState } from "@/components/query-state";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { optionalAuthApi } from "@/lib/api/browser";
 import type { AuctionPublic } from "@/lib/api/types";
@@ -32,13 +31,11 @@ const EXAMPLES = [
   "Electronics currently available for bidding",
 ];
 const STATUS_LABEL: Record<string, string> = { live: "Live", scheduled: "Upcoming", closed: "Closed", closing: "Closing" };
-const GRID = "grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
+export const GRID = "grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
 
-/** Natural-language search. The query and page live in the URL (owned by the marketplace). */
-export function SmartSearch({ query, page, onSearch, onClear, onPage, scrollTarget }: {
-  query: string; page: number;
-  onSearch: (q: string) => void; onClear: () => void; onPage: (p: number) => void;
-  scrollTarget: React.RefObject<HTMLDivElement | null>;
+/** Search box + example queries (Figma "Marketplace / Smart search"). The query lives in the URL. */
+export function SmartSearchBar({ query, onSearch, onClear }: {
+  query: string; onSearch: (q: string) => void; onClear: () => void;
 }) {
   const [draft, setDraft] = useState(query);
   const [prevQuery, setPrevQuery] = useState(query);
@@ -47,11 +44,6 @@ export function SmartSearch({ query, page, onSearch, onClear, onPage, scrollTarg
     setPrevQuery(query);
     setDraft(query);
   }
-  const results = useQuery({
-    queryKey: ["auctions", "search", query],
-    queryFn: () => optionalAuthApi<SearchResponse>(`/search?q=${encodeURIComponent(query)}&limit=50`),
-    enabled: query.length > 0,
-  });
 
   function run(q: string) {
     const value = q.trim().slice(0, 300);
@@ -60,11 +52,54 @@ export function SmartSearch({ query, page, onSearch, onClear, onPage, scrollTarg
     else onClear();
   }
 
-  /** Clear query + semantic filters and restore the full marketplace (status "All", page 1). */
-  function clear() {
-    setDraft("");
-    onClear();
-  }
+  return (
+    <div className="grid gap-4">
+      <form onSubmit={(e) => { e.preventDefault(); run(draft); }} role="search"
+            className="flex min-w-0 items-center gap-2 rounded-sm border border-plinth bg-paper p-1.5 pl-3 focus-within:outline-2 focus-within:outline-oxblood">
+        <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={300}
+               aria-label="Describe what you are looking for" placeholder="Describe what you’re looking for…"
+               className="h-9 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground" />
+        {(draft || query) && (
+          <button type="button" aria-label="Clear search" onClick={() => { setDraft(""); onClear(); }}
+                  className="grid size-8 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-stone hover:text-foreground">
+            <X className="size-4" aria-hidden />
+          </button>
+        )}
+        <Button type="submit" className="h-10 shrink-0 rounded-sm px-4" disabled={!draft.trim()}>
+          Search <ArrowRight aria-hidden />
+        </Button>
+      </form>
+      {!query && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Try a search</span>
+          {EXAMPLES.map((ex) => (
+            <button key={ex} type="button" onClick={() => run(ex)}
+                    className="inline-flex items-center gap-1.5 rounded-sm border border-plinth bg-stone px-3 py-1.5 text-[13px] transition-colors hover:bg-plinth focus-visible:outline-2 focus-visible:outline-oxblood">
+              {ex} <ArrowUpRight className="size-3.5" aria-hidden />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Results of a natural-language search, optionally narrowed to one category. */
+export function SmartSearchResults({ query, category, page, onClear, onPage, scrollTarget }: {
+  query: string; category?: string; page: number;
+  onClear: () => void; onPage: (p: number) => void;
+  scrollTarget: React.RefObject<HTMLDivElement | null>;
+}) {
+  const results = useQuery({
+    queryKey: ["auctions", "search", query, category ?? null],
+    queryFn: () => {
+      const sp = new URLSearchParams({ q: query, limit: "50" });
+      if (category) sp.set("category", category);
+      return optionalAuthApi<SearchResponse>(`/search?${sp}`);
+    },
+    enabled: query.length > 0,
+  });
 
   const i = results.data?.interpreted;
   const chips = i ? [
@@ -79,69 +114,39 @@ export function SmartSearch({ query, page, onSearch, onClear, onPage, scrollTarg
   const current = Math.min(page, pages);
   const shown = items.slice((current - 1) * MARKETPLACE_PAGE_SIZE, current * MARKETPLACE_PAGE_SIZE);
 
+  if (results.isPending) {
+    return (
+      <div className={GRID} aria-busy="true">
+        {Array.from({ length: 4 }).map((_, n) => <Skeleton key={n} className="h-80 rounded-sm" />)}
+      </div>
+    );
+  }
+  if (results.error) return <ErrorState error={results.error} onRetry={() => results.refetch()} />;
+
   return (
-    <section className="grid gap-4" aria-label="Search auctions">
-      <form onSubmit={(e) => { e.preventDefault(); run(draft); }} className="flex min-w-0 gap-2" role="search">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={300} aria-label="Describe what you are looking for"
-                 placeholder="Try: vintage cameras under ₹10,000 ending this week" className="h-11 pl-9 pr-9" />
-          {(draft || query) && (
-            <button type="button" aria-label="Clear search" onClick={clear}
-                    className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
-              <X className="size-4" aria-hidden />
-            </button>
-          )}
+    <section className="grid gap-5" aria-label="Search results">
+      <div ref={scrollTarget} className="flex scroll-mt-28 flex-wrap items-center gap-2 text-sm" aria-live="polite">
+        <span className="text-muted-foreground">
+          {items.length} result{items.length === 1 ? "" : "s"} for “{query}” ·{" "}
+          {results.data.mode === "semantic" ? "matched by meaning" : results.data.mode === "keyword" ? "keyword match" : "filters only"}
+        </span>
+        {chips.map((c) => <span key={c} className="rounded-sm bg-stone px-2 py-0.5 text-[13px] font-medium">{c}</span>)}
+        <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 text-[13px] text-oxblood" onClick={onClear}>
+          <X className="size-3.5" aria-hidden /> Clear search
+        </Button>
+      </div>
+      {items.length === 0 ? (
+        <div className="grid justify-items-center gap-3">
+          <EmptyState title="No matching auctions" description="Try fewer words, a broader price range or another category." />
+          <Button type="button" variant="outline" onClick={onClear}><X aria-hidden /> Clear search and show all auctions</Button>
         </div>
-        <Button type="submit" className="h-11 px-4" disabled={!draft.trim()}><Sparkles aria-hidden /> Search</Button>
-      </form>
-
-      {!query && (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span>Examples:</span>
-          {EXAMPLES.map((ex) => (
-            <button key={ex} type="button" onClick={() => run(ex)}
-                    className="rounded-full px-2.5 py-1 ring-1 ring-border transition-colors hover:bg-muted hover:text-foreground">
-              {ex}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {query && (
-        results.isPending ? (
-          <div className={GRID} aria-busy="true">
-            {Array.from({ length: 4 }).map((_, n) => <Skeleton key={n} className="h-80 rounded-2xl" />)}
+      ) : (
+        <>
+          <div className={GRID}>
+            {shown.map((a, n) => <AuctionCard key={a.id} auction={a} priority={n < 4} />)}
           </div>
-        ) : results.error ? (
-          <ErrorState error={results.error} onRetry={() => results.refetch()} />
-        ) : (
-          <div className="grid gap-4">
-            <div ref={scrollTarget} className="flex scroll-mt-24 flex-wrap items-center gap-2 text-xs" aria-live="polite">
-              <span className="text-muted-foreground">
-                {items.length} result{items.length === 1 ? "" : "s"} ·{" "}
-                {results.data.mode === "semantic" ? "matched by meaning" : results.data.mode === "keyword" ? "keyword match (semantic search unavailable)" : "filters only"}
-              </span>
-              {chips.map((c) => <span key={c} className="rounded-full bg-muted px-2.5 py-0.5 font-medium">{c}</span>)}
-              <Button type="button" variant="ghost" size="sm" className="h-7 gap-1 text-xs" onClick={clear}>
-                <X className="size-3.5" aria-hidden /> Clear search
-              </Button>
-            </div>
-            {items.length === 0 ? (
-              <div className="grid justify-items-center gap-3">
-                <EmptyState title="No matching auctions" description="Try fewer words or a broader price range." />
-                <Button type="button" variant="outline" onClick={clear}><X aria-hidden /> Clear search and show all auctions</Button>
-              </div>
-            ) : (
-              <>
-                <div className={GRID}>
-                  {shown.map((a, n) => <AuctionCard key={a.id} auction={a} priority={n < 4} />)}
-                </div>
-                <Pagination page={current} pages={pages} label="Search result pages" onChange={onPage} />
-              </>
-            )}
-          </div>
-        )
+          <Pagination page={current} pages={pages} label="Search result pages" onChange={onPage} />
+        </>
       )}
     </section>
   );

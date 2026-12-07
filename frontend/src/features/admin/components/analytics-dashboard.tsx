@@ -44,7 +44,7 @@ export function AnalyticsDashboard() {
         <Tile label="Sell-through" value={a.completion.sell_through_rate === null ? "–" : `${Math.round(a.completion.sell_through_rate * 100)}%`}
               sub={`${a.completion.sold} of ${a.completion.closed} closed`} />
         <Tile label="Raised" value={formatMoney(a.revenue.total)} sub={a.revenue.avg_clearing_vs_start ? `${a.revenue.avg_clearing_vs_start}× start price avg` : "after closure only"} />
-        <div className="grid gap-0.5 rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
+        <div className="grid gap-0.5 rounded-sm bg-paper p-4 border border-plinth">
           <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Integrity</dt>
           <dd className="flex items-center gap-1.5 font-heading text-3xl">
             {integrityAlert > 0 ? <AlertTriangle className="size-5 text-destructive" aria-hidden /> : <ShieldCheck className="size-5 text-success" aria-hidden />}
@@ -74,15 +74,15 @@ export function AnalyticsDashboard() {
         <ColumnChart data={a.activity_14d} />
       </Card>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Card title="By category">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[480px] text-sm">
-              <thead className="text-left text-xs uppercase tracking-wider text-muted-foreground">
-                <tr><th className="py-2 font-medium">Category</th><th className="py-2 text-right font-medium">Published</th><th className="py-2 text-right font-medium">Live</th>
-                    <th className="py-2 text-right font-medium">Closed</th><th className="py-2 text-right font-medium">Sold</th><th className="py-2 text-right font-medium">Raised</th></tr>
+              <thead className="border-b border-carbon/30 text-left font-mono text-xs uppercase tracking-[0.06em] text-muted-foreground">
+                <tr><th className="py-2 font-normal">Category</th><th className="py-2 text-right font-normal">Published</th><th className="py-2 text-right font-normal">Live</th>
+                    <th className="py-2 text-right font-normal">Closed</th><th className="py-2 text-right font-normal">Sold</th><th className="py-2 text-right font-normal">Raised</th></tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody className="divide-y divide-plinth">
                 {a.categories.map((c) => (
                   <tr key={c.category}><td className="py-2">{c.category}</td><td className="py-2 text-right tabular-nums">{c.published}</td>
                     <td className="py-2 text-right tabular-nums">{c.live}</td><td className="py-2 text-right tabular-nums">{c.closed}</td>
@@ -113,9 +113,9 @@ export function AnalyticsDashboard() {
 
 function Tile({ label, value, sub }: { label: string; value: string | number; sub: string }) {
   return (
-    <div className="grid gap-0.5 rounded-2xl bg-card p-4 ring-1 ring-foreground/10">
-      <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</dt>
-      <dd className="font-heading text-3xl tabular-nums">{value}</dd>
+    <div className="grid content-start gap-2 rounded-sm border border-plinth bg-paper p-4">
+      <dt className="font-mono text-xs text-muted-foreground">{label}</dt>
+      <dd className="font-heading text-4xl tabular-nums">{value}</dd>
       <dd className="text-xs text-muted-foreground">{sub}</dd>
     </div>
   );
@@ -123,8 +123,8 @@ function Tile({ label, value, sub }: { label: string; value: string | number; su
 
 function Card({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
-    <section className="grid content-start gap-4 rounded-2xl bg-card p-6 ring-1 ring-foreground/10">
-      <div><h2 className="font-heading text-xl">{title}</h2>{note && <p className="text-xs text-muted-foreground">{note}</p>}</div>
+    <section className="grid min-w-0 content-start gap-4 rounded-sm border border-plinth bg-paper p-5 sm:p-6">
+      <div className="grid gap-1"><h2 className="text-2xl font-medium">{title}</h2>{note && <p className="text-sm text-muted-foreground">{note}</p>}</div>
       {children}
     </section>
   );
@@ -138,7 +138,7 @@ function HBars({ rows }: { rows: { label: string; value: number }[] }) {
       {rows.map((r) => (
         <li key={r.label} className="grid grid-cols-[110px_minmax(0,1fr)_40px] items-center gap-3 text-sm" title={`${r.label}: ${r.value}`}>
           <span className="truncate text-muted-foreground">{r.label}</span>
-          <span className="h-3 rounded-r bg-muted/60" aria-hidden>
+          <span className="h-3 rounded-r bg-stone" aria-hidden>
             <span className="block h-full rounded-r bg-primary transition-[width]" style={{ width: `${(r.value / max) * 100}%`, minWidth: r.value ? 4 : 0 }} />
           </span>
           <span className="text-right tabular-nums">{r.value}</span>
@@ -190,7 +190,7 @@ function AiReport() {
       {gen.error && <p className="text-sm text-destructive">Could not generate the summary.</p>}
       {r && (
         <div className="grid gap-3 text-sm" aria-live="polite">
-          <span className="w-fit rounded-full bg-muted px-2 py-0.5 text-xs">
+          <span className="w-fit rounded-sm bg-stone px-2 py-0.5 text-xs">
             {r.source === "gemini" ? `AI · ${r.model}${r.cached ? " · cached" : ""}` : `Template (AI unavailable: ${r.fallback_reason})`}
           </span>
           <p className="font-heading text-xl">{r.headline}</p>

@@ -15,6 +15,7 @@ import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { PeriodFilter, type Period } from "./accounts";
+import { GroupedColumns, Legend } from "./charts";
 
 const n = (v: number | null | undefined) => (v ?? 0).toLocaleString("en-IN");
 
@@ -30,50 +31,39 @@ export function RegistrationStats() {
   const { data, error, isPending, refetch } = useQuery({
     queryKey: ["owner", "registrations", period], queryFn: () => authedApi<Reg>(`/owner/registrations?period=${period}`),
   });
-  if (isPending) return <Skeleton className="h-64 rounded-2xl" />;
+  if (isPending) return <Skeleton className="h-64 rounded-sm" />;
   if (error) return <ErrorState error={error} onRetry={() => refetch()} />;
-  const max = Math.max(1, ...data.daily.map((d) => d.users + d.admins));
   const totalUsers = data.daily.reduce((s, d) => s + d.users, 0);
   const totalAdmins = data.daily.reduce((s, d) => s + d.admins, 0);
+  const fmtDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
   return (
-    <section className="grid gap-4 rounded-2xl bg-card p-6 ring-1 ring-foreground/10">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-heading text-xl">Registrations</h2>
-        <PeriodFilter value={period} onChange={setPeriod} />
+    <section className="grid gap-5 border border-plinth bg-paper p-5 sm:p-6">
+      <div className="grid gap-1">
+        <h3 className="text-2xl font-medium">Registrations</h3>
+        <p className="text-sm text-muted-foreground">Independent reporting window for registration data.</p>
       </div>
+      <PeriodFilter value={period} onChange={setPeriod} />
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {[["Registered users", data.users_total, `${data.users_7d} · ${data.users_30d} · ${data.users_90d} new (7 / 30 / 90 days)`],
-          ["Registered admins", data.admins_total, `${data.admins_7d} · ${data.admins_30d} · ${data.admins_90d} new (7 / 30 / 90 days)`],
-          ["In selected period", totalUsers + totalAdmins, `${totalUsers} users · ${totalAdmins} admins`],
-          ["Suspended accounts", data.suspended, "users and admins"]].map(([label, value, sub]) => (
-          <div key={String(label)} className="grid gap-0.5 rounded-xl bg-muted/40 p-3">
-            <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</dt>
-            <dd className="font-heading text-2xl tabular-nums">{n(Number(value))}</dd>
+        {[["Registered Users", data.users_total, `User accounts · ${data.users_7d} / ${data.users_30d} / ${data.users_90d} new in 7 / 30 / 90 days`],
+          ["Registered Admins", data.admins_total, `Admin accounts · ${data.admins_7d} / ${data.admins_30d} / ${data.admins_90d} new`],
+          ["In Selected Period", totalUsers + totalAdmins, `Users ${totalUsers} · Admins ${totalAdmins}`],
+          ["Suspended Accounts", data.suspended, "Users and Admins"]].map(([label, value, sub]) => (
+          <div key={String(label)} className="grid content-start gap-2 border border-plinth p-4">
+            <dt className="font-mono text-xs text-muted-foreground">{label}</dt>
+            <dd className="font-heading text-4xl tabular-nums">{n(Number(value))}</dd>
             <dd className="text-xs text-muted-foreground">{sub}</dd>
           </div>
         ))}
       </dl>
-      <div className="grid gap-2">
-        <div className="flex items-center gap-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-primary" aria-hidden /> Users</span>
-          <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-brass" aria-hidden /> Admins</span>
-          <span className="ml-auto">Daily registrations (IST)</span>
-        </div>
-        <div className="flex h-32 items-end gap-[2px] border-b border-border" role="img" aria-label={`${totalUsers} users and ${totalAdmins} admins registered`}>
-          {data.daily.map((d) => (
-            <div key={d.day} className="flex h-full flex-1 flex-col justify-end gap-[2px]" title={`${d.day}: ${d.users} users, ${d.admins} admins`}>
-              {d.admins > 0 && <div className="w-full rounded-t-sm bg-brass" style={{ height: `${(d.admins / max) * 100}%` }} />}
-              {d.users > 0 && <div className={cn("w-full bg-primary", d.admins === 0 && "rounded-t-sm")} style={{ height: `${(d.users / max) * 100}%` }} />}
-            </div>
-          ))}
-        </div>
-        <div className="flex justify-between text-xs text-muted-foreground"><span>{data.daily[0]?.day}</span><span>{data.daily.at(-1)?.day}</span></div>
-        <details className="text-xs">
-          <summary className="cursor-pointer text-muted-foreground">Show data</summary>
-          <table className="mt-2 w-full max-w-sm"><thead><tr className="text-muted-foreground"><th className="text-left font-normal">Day</th><th className="text-right font-normal">Users</th><th className="text-right font-normal">Admins</th></tr></thead><tbody>
-            {data.daily.filter((d) => d.users || d.admins).map((d) => <tr key={d.day}><td>{d.day}</td><td className="text-right tabular-nums">{d.users}</td><td className="text-right tabular-nums">{d.admins}</td></tr>)}
-          </tbody></table>
-        </details>
+      <div className="grid gap-4 border border-plinth p-4 sm:p-5">
+        <h4 className="text-xl font-medium">Daily registrations (IST)</h4>
+        <Legend totals={{ users: totalUsers, admins: totalAdmins }} />
+        <GroupedColumns caption={`Daily registrations: ${totalUsers} users and ${totalAdmins} admins`}
+                        labelEvery={Math.max(1, Math.ceil(data.daily.length / 7))}
+                        rows={data.daily.map((d) => ({ label: fmtDay(d.day), users: d.users, admins: d.admins }))} />
+        <p className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
+          <span>Users and Admins are plotted on the same scale.</span><span className="font-mono">Unit: registrations</span>
+        </p>
       </div>
     </section>
   );
@@ -87,19 +77,19 @@ interface AdminRow {
 
 export function AdminActivity() {
   const { data, error, isPending, refetch } = useQuery({ queryKey: ["owner", "admin-activity"], queryFn: () => authedApi<AdminRow[]>("/owner/admin-activity") });
-  if (isPending) return <Skeleton className="h-48 rounded-2xl" />;
+  if (isPending) return <Skeleton className="h-48 rounded-sm" />;
   if (error) return <ErrorState error={error} onRetry={() => refetch()} />;
   return (
-    <div className="overflow-x-auto rounded-xl ring-1 ring-foreground/10">
+    <div className="overflow-x-auto rounded-sm border border-plinth">
       <table className="w-full min-w-[760px] text-sm">
-        <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+        <thead className="bg-stone text-left text-xs text-muted-foreground">
           <tr>{["Admin", "Created", "Drafts", "Active", "Completed", "Successful", "Cancelled", "Last activity", "Status"].map((h, i) =>
             <th key={h} scope="col" className={cn("px-3 py-2 font-medium", i > 0 && i < 7 && "text-right")}>{h}</th>)}</tr>
         </thead>
         <tbody className="divide-y">
           {data.map((a) => (
             <tr key={a.id}>
-              <td className="px-3 py-2"><span className="font-medium">{a.full_name || a.email}</span>{a.role === "owner" && <span className="ml-1.5 text-xs text-brass">Owner</span>}<span className="block text-xs text-muted-foreground">{a.email}</span></td>
+              <td className="px-3 py-2"><span className="font-medium">{a.full_name || a.email}</span>{a.role === "owner" && <span className="ml-1.5 text-xs text-oxblood">Owner</span>}<span className="block text-xs text-muted-foreground">{a.email}</span></td>
               {[a.created, a.drafts, a.active, a.completed, a.successful, a.cancelled].map((v, i) => <td key={i} className="px-3 py-2 text-right tabular-nums">{n(v)}</td>)}
               <td className="whitespace-nowrap px-3 py-2">{a.last_activity ? formatDateTime(a.last_activity) : "—"}</td>
               <td className="px-3 py-2">{a.is_suspended ? <span className="text-destructive">Suspended</span> : "Active"}</td>
@@ -129,14 +119,14 @@ const SOURCE: Record<string, string> = {
   owner_configured: "an application-configured daily usage ceiling set by the Owner — not the provider's official quota",
   env_configured: "an application-configured daily usage ceiling from the server environment — not the provider's official quota",
 };
-const BAR: Record<string, string> = { ok: "bg-success", warning: "bg-brass", high: "bg-orange-500", critical: "bg-destructive", exhausted: "bg-destructive" };
+const BAR: Record<string, string> = { ok: "bg-success", warning: "bg-[#8a867d]", high: "bg-oxblood/70", critical: "bg-destructive", exhausted: "bg-destructive" };
 const LEVEL: Record<string, string> = { ok: "Within limit", warning: "70% used", high: "85% used", critical: "95% used", exhausted: "Limit reached: AI uses fallbacks", unknown: "" };
 
 export function QuotaMonitor() {
   const { data, error, isPending, refetch } = useQuery({
     queryKey: ["owner", "ai-quotas"], queryFn: () => authedApi<Quotas>("/owner/ai-quotas"), refetchInterval: 60_000,
   });
-  if (isPending) return <Skeleton className="h-64 rounded-2xl" />;
+  if (isPending) return <Skeleton className="h-64 rounded-sm" />;
   if (error) return <ErrorState error={error} onRetry={() => refetch()} />;
   return (
     <div className="grid gap-4">
@@ -158,14 +148,14 @@ function QuotaCard({ p }: { p: ProviderQuota }) {
   });
   const pct = p.percent;
   return (
-    <section className="grid content-start gap-3 rounded-2xl bg-card p-5 ring-1 ring-foreground/10" aria-label={`${p.label} quota`}>
+    <section className="grid content-start gap-3 rounded-sm bg-paper p-5 border border-plinth" aria-label={`${p.label} quota`}>
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="font-heading text-lg">{p.label} <span className="text-sm font-normal capitalize text-muted-foreground">– {p.role}</span></h3>
         <span className={cn("text-xs font-medium", p.configured ? "text-success" : "text-muted-foreground")}>{p.configured ? "Configured" : "Not configured"}</span>
       </div>
       {pct === null ? (
-        <div className="grid gap-1.5 rounded-xl bg-brass/10 p-3 ring-1 ring-brass/30" role="status">
-          <p className="flex items-center gap-1.5 text-sm font-medium"><AlertTriangle className="size-4 text-brass" aria-hidden /> Quota unavailable: no daily limit is known</p>
+        <div className="grid gap-1.5 rounded-sm bg-oxblood/5 p-3 ring-1 ring-oxblood/30" role="status">
+          <p className="flex items-center gap-1.5 text-sm font-medium"><AlertTriangle className="size-4 text-oxblood" aria-hidden /> Quota unavailable: no daily limit is known</p>
           <p className="text-sm"><strong>{n(p.requests_used)}</strong> requests used in this window. No percentage is shown, because none can be calculated honestly.</p>
           <p className="text-xs text-muted-foreground">
             {p.provider === "gemini"
@@ -175,7 +165,7 @@ function QuotaCard({ p }: { p: ProviderQuota }) {
         </div>
       ) : (
         <div className="grid gap-1">
-          <div className="h-3 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100}
+          <div className="h-3 overflow-hidden rounded-full bg-stone" role="progressbar" aria-valuemin={0} aria-valuemax={100}
                aria-valuenow={Math.min(pct, 100)} aria-label={`${p.label} daily requests used`}>
             <div className={cn("h-full rounded-full transition-[width]", BAR[p.level])} style={{ width: `${Math.min(pct, 100)}%` }} />
           </div>
@@ -238,10 +228,10 @@ export function AuditLog() {
         ))}
         {data && <span className="ml-auto text-xs text-muted-foreground">{n(data.total)} events · hash-chained, append-only</span>}
       </div>
-      {isPending ? <Skeleton className="h-48 rounded-2xl" /> : error ? <ErrorState error={error} onRetry={() => refetch()} /> : (
-        <div className="overflow-x-auto rounded-xl ring-1 ring-foreground/10">
+      {isPending ? <Skeleton className="h-48 rounded-sm" /> : error ? <ErrorState error={error} onRetry={() => refetch()} /> : (
+        <div className="overflow-x-auto rounded-sm border border-plinth">
           <table className="w-full min-w-[720px] text-sm">
-            <thead className="bg-muted/50 text-left text-xs text-muted-foreground"><tr>{["#", "When", "Event", "Actor", "Subject", "Details"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
+            <thead className="bg-stone text-left text-xs text-muted-foreground"><tr>{["#", "When", "Event", "Actor", "Subject", "Details"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
             <tbody className="divide-y">
               {data.items.map((r) => (
                 <tr key={r.chain_seq}>
