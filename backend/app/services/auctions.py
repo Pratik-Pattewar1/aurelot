@@ -22,14 +22,15 @@ def _public(row: RowMapping, storage: StorageClient) -> AuctionPublic:
 
 
 async def list_marketplace(
-    session: AsyncSession, storage: StorageClient, status: AuctionStatus | None, limit: int, offset: int
+    session: AsyncSession, storage: StorageClient, status: AuctionStatus | None, limit: int, offset: int,
+    category: str | None = None,
 ) -> Page[AuctionPublic]:
     # A bidder can never widen visibility beyond PUBLIC_STATUSES (e.g. to drafts).
     statuses = PUBLIC_STATUSES if status is None else tuple(s for s in PUBLIC_STATUSES if s == status)
     if not statuses:
         return Page(items=[], total=0, limit=limit, offset=offset)
 
-    rows, total = await auction_repo.list_by_status(session, statuses, limit, offset)
+    rows, total = await auction_repo.list_by_status(session, statuses, limit, offset, category)
     return Page(items=[_public(r, storage) for r in rows], total=total, limit=limit, offset=offset)
 
 

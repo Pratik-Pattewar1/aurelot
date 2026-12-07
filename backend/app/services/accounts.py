@@ -325,7 +325,8 @@ async def deletion_preview(session: AsyncSession, user_id: UUID) -> dict:
                exists (select 1 from auth.identities i where i.user_id = u.id and i.provider = 'google') as has_google,
                (select count(*) from public.bids b where b.bidder_id = u.id) as bids,
                (select count(*) from public.bids b join public.auctions a on a.id = b.auction_id
-                 where b.bidder_id = u.id and a.status in {_OPEN}) as open_bids,
+                 where b.bidder_id = u.id and a.status in {_OPEN}
+                   and b.withdrawn_at is null) as open_bids,  -- withdrawn (not re-submitted) is not binding
                (select count(*) from public.bid_events e where e.bidder_id = u.id) as bid_events,
                (select count(*) from public.auction_results r where r.winner_id = u.id) as wins,
                (select count(*) from public.auctions a where a.created_by = u.id and a.status = 'draft') as drafts,

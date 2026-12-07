@@ -13,7 +13,10 @@ from sqlalchemy import text
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
 
-_RECEIPT_COLUMNS = "id, auction_id, bidder_id, revision, commitment, submitted_at, first_submitted_at"
+_RECEIPT_COLUMNS = (
+    "id, auction_id, bidder_id, revision, commitment, submitted_at, first_submitted_at, "
+    "withdrawn_at, withdrawn_revision"
+)
 
 
 async def lock_auction_for_bidding(session: AsyncSession, auction_id: UUID) -> RowMapping | None:
@@ -77,12 +80,30 @@ async def revise_bid(session: AsyncSession, bid_id: UUID, data: dict[str, Any]) 
             f"""
             update public.bids
                set ciphertext = :ciphertext, iv = :iv, key_version = :key_version,
-                   commitment = :commitment, revision = revision + 1, submitted_at = clock_timestamp()
+                   commitment = :commitment, revision = revision + 1, submitted_at = clock_timestamp(),
+                   withdrawn_at = null, withdrawn_revision = null  -- a new sealed revision is always active
              where id = :id
             returning {_RECEIPT_COLUMNS}
             """
         ),
         {"id": bid_id, **data},
+    )
+    return result.mappings().one()
+
+
+async def mark_withdrawn(session: AsyncSession, bid_id: UUID) -> RowMapping:
+    """Withdraw the CURRENT revision. Sealed columns are untouched; the database
+    guard re-checks live status, the deadline (database clock) and the account."""
+    result = await session.execute(
+        text(
+            f"""
+            update public.bids
+               set withdrawn_at = clock_timestamp(), withdrawn_revision = revision
+             where id = :id and withdrawn_at is null
+            returning {_RECEIPT_COLUMNS}
+            """
+        ),
+        {"id": bid_id},
     )
     return result.mappings().one()
 
@@ -115,7 +136,7 @@ async def lock_next_closing_auction_with_bids(
             select a.id, a.title, a.starting_price, a.reserve_price, a.currency
             from public.auctions a
             where a.status = 'closing'
-              and exists (select 1 from public.bids b where b.auction_id = a.id)
+              and exists (select 1 from public.bids b where b.auction_id = a.id and b.withdrawn_at is null)
               and a.id <> all(cast(:exclude as uuid[]))
             order by a.end_time
             limit 1
@@ -132,7 +153,7 @@ async def load_sealed_for_reveal(session: AsyncSession, auction_id: UUID) -> lis
         text(
             """
             select id, bidder_id, ciphertext, iv, key_version, commitment, revision, submitted_at
-            from public.bids where auction_id = :a
+            from public.bids where auction_id = :a and withdrawn_at is null  -- withdrawn bids are never decrypted
             order by id
             for update
             """
@@ -185,6 +206,42 @@ async def insert_notification(session: AsyncSession, user_id: UUID, type_: str, 
     )
 
 
+WITHDRAWN_AT_CLOSE = "auction.ended_withdrawn"
+WITHDRAWN_AT_CLOSE_MESSAGE = ("An auction you participated in has closed. "
+                              "Your bid was withdrawn before closing and was not considered.")
+
+
+async def notify_withdrawn_at_close(session: AsyncSession, auction_id: UUID) -> list[UUID]:
+    """Neutral notice for bidders whose bid was still withdrawn when the auction closed.
+
+    No outcome, amount or other bidder is mentioned: the withdrawn bid was never decrypted
+    or considered. A bidder who re-submitted has withdrawn_at cleared and gets the normal
+    result notification instead. Called once, inside the closing transaction; the
+    not-exists guard keeps a retried close from notifying twice. Deleted (tombstoned)
+    accounts are skipped.
+    """
+    rows = await session.execute(
+        text(
+            """
+            insert into public.notifications (user_id, type, payload)
+            select b.bidder_id, :t,
+                   jsonb_build_object('auction_id', a.id::text, 'title', a.title,
+                                      'bid_considered', false, 'message', cast(:m as text))
+            from public.bids b
+            join public.auctions a on a.id = b.auction_id
+            join public.profiles p on p.id = b.bidder_id and p.deleted_at is null
+            where b.auction_id = :a and b.withdrawn_at is not null
+              and not exists (select 1 from public.notifications n
+                              where n.user_id = b.bidder_id and n.type = :t
+                                and n.payload->>'auction_id' = a.id::text)
+            returning user_id
+            """
+        ),
+        {"a": auction_id, "t": WITHDRAWN_AT_CLOSE, "m": WITHDRAWN_AT_CLOSE_MESSAGE},
+    )
+    return [r[0] for r in rows]
+
+
 # ---------------------------------------------------------------------------
 # Results (post-closure only; reveal columns are null before)
 # ---------------------------------------------------------------------------
@@ -231,3 +288,59 @@ async def list_revealed(session: AsyncSession, auction_id: UUID) -> list[RowMapp
 async def bidder_ids(session: AsyncSession, auction_id: UUID) -> list[UUID]:
     rows = await session.execute(text("select bidder_id from public.bids where auction_id = :a"), {"a": auction_id})
     return [r[0] for r in rows]
+
+
+# ---------------------------------------------------------------------------
+# My Bids (the signed-in bidder's OWN rows only; every query filters bidder_id)
+# Never selects ciphertext/iv/nonce. revealed_amount is null until the reveal
+# engine runs (database guard) and is additionally gated on status 'closed'.
+# ---------------------------------------------------------------------------
+_MY_BID_COLUMNS = """
+    b.id as bid_id, b.auction_id, b.revision, b.commitment, b.first_submitted_at, b.submitted_at,
+    b.withdrawn_at,
+    a.title, a.status::text as status, a.category, a.starting_price, a.currency, a.start_time, a.end_time,
+    (select i.storage_path from public.auction_images i where i.auction_id = a.id
+     order by i.is_primary desc, i.sort_order, i.created_at limit 1) as primary_image_path,
+    r.auction_id is not null as has_result, r.outcome, r.clearing_price, r.finalized_at,
+    coalesce(r.winner_bid_id = b.id, false) as won,
+    case when r.auction_id is not null then b.revealed_amount end as my_amount,
+    case when r.auction_id is not null then b.commitment_verified end as my_bid_verified,
+    case when r.auction_id is not null and b.commitment_verified then (
+      -- Same order as the published results: amount desc, earliest final revision, lowest bid id.
+      select count(*) + 1 from public.bids o
+      where o.auction_id = b.auction_id and o.commitment_verified
+        and (o.revealed_amount > b.revealed_amount
+             or (o.revealed_amount = b.revealed_amount
+                 and (o.submitted_at < b.submitted_at or (o.submitted_at = b.submitted_at and o.id < b.id))))
+    ) end as my_rank
+"""
+
+_MY_BID_FROM = """
+    from public.bids b
+    join public.auctions a on a.id = b.auction_id
+    left join public.auction_results r on r.auction_id = b.auction_id and a.status = 'closed'
+"""
+
+
+async def list_mine(session: AsyncSession, bidder_id: UUID, limit: int, offset: int) -> tuple[list[RowMapping], int]:
+    rows = await session.execute(
+        text(f"""select {_MY_BID_COLUMNS} {_MY_BID_FROM}
+                 where b.bidder_id = :u
+                 order by b.submitted_at desc, b.id
+                 limit :limit offset :offset"""),
+        {"u": bidder_id, "limit": limit, "offset": offset},
+    )
+    total = await session.scalar(text("select count(*) from public.bids where bidder_id = :u"), {"u": bidder_id})
+    return list(rows.mappings().all()), int(total or 0)
+
+
+async def list_my_events(session: AsyncSession, auction_id: UUID, bidder_id: UUID) -> list[RowMapping]:
+    """Your own history only: the bidder_id filter comes from the verified token, never the request."""
+    result = await session.execute(
+        text("""select bid_id, event, revision, commitment, created_at as occurred_at
+                from public.bid_events
+                where auction_id = :a and bidder_id = :u
+                order by id"""),
+        {"a": auction_id, "u": bidder_id},
+    )
+    return list(result.mappings().all())

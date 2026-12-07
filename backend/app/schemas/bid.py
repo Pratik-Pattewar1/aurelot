@@ -33,10 +33,78 @@ class BidReceipt(BaseModel):
     submitted_at: datetime
     first_submitted_at: datetime
     duplicate: bool = Field(default=False, description="True when the same commitment was re-sent (idempotent retry)")
+    withdrawn: bool = Field(default=False, description="True when the current revision has been withdrawn")
+    withdrawn_at: datetime | None = None
 
 
 class MyBid(BaseModel):
     bid: BidReceipt | None
+
+
+class WithdrawalReceipt(BaseModel):
+    """Proof that a sealed revision was withdrawn. Contains no amount and no nonce."""
+
+    auction_id: UUID
+    bid_id: UUID
+    withdrawn_revision: int
+    commitment: str = Field(description="Commitment of the withdrawn revision (matches that revision's receipt)")
+    withdrawn_at: datetime
+    revisions_remaining: int = Field(description="New sealed bids still allowed on this auction")
+
+
+BidEventType = Literal["submitted", "revised", "withdrawn", "resubmitted"]
+
+
+class MyBidEvent(BaseModel):
+    """One entry of YOUR bid history. No amount, nonce, IP or device data."""
+
+    event: BidEventType
+    revision: int
+    commitment: str
+    occurred_at: datetime
+
+
+class MyBidHistory(BaseModel):
+    auction_id: UUID
+    bid_id: UUID
+    events: list[MyBidEvent]
+
+
+class MyBidOutcome(BaseModel):
+    """Only present after the auction is officially closed (reveal engine finished)."""
+
+    outcome: Literal["winner", "reserve_not_met", "no_valid_bids", "no_bids"]
+    won: bool
+    my_amount: int | None = Field(description="Your revealed amount; null if your bid was withdrawn or invalid")
+    my_rank: int | None = Field(description="Rank among verified bids; null if not ranked")
+    my_bid_verified: bool | None
+    clearing_price: int | None
+    finalized_at: datetime
+
+
+class MyBidSummary(BaseModel):
+    """One auction you have bid on. Before closure this NEVER contains an amount:
+    the amount lives only in the local receipt on the device used to bid."""
+
+    auction_id: UUID
+    title: str
+    status: str
+    category: str
+    primary_image_url: str | None
+    starting_price: int
+    currency: str
+    start_time: datetime
+    end_time: datetime
+    bid_id: UUID
+    revision: int = Field(description="Latest accepted revision (the receipt to look up locally)")
+    commitment: str = Field(description="Commitment of the latest revision (matches the local receipt)")
+    first_submitted_at: datetime
+    submitted_at: datetime
+    withdrawn: bool
+    withdrawn_at: datetime | None
+    revisions_remaining: int
+    is_closed: bool
+    result: MyBidOutcome | None = None
 
 
 Outcome = Literal["winner", "reserve_not_met", "no_valid_bids", "no_bids"]

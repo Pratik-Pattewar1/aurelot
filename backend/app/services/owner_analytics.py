@@ -48,7 +48,11 @@ async def overview(session: AsyncSession, ai: GeminiService | None, days: int, i
         select to_char(d, 'YYYY-MM-DD') as day,
                (select count(*) from public.page_views v where (v.occurred_at at time zone :tz)::date = d) as views,
                (select count(distinct visitor_id) from public.page_views v where (v.occurred_at at time zone :tz)::date = d) as visitors,
-               (select count(*) from public.profiles pr where (pr.created_at at time zone :tz)::date = d) as registrations
+               (select count(*) from public.profiles pr where (pr.created_at at time zone :tz)::date = d) as registrations,
+               (select count(*) from public.profiles pr where (pr.created_at at time zone :tz)::date = d
+                  and pr.role = 'bidder') as registrations_users,
+               (select count(*) from public.profiles pr where (pr.created_at at time zone :tz)::date = d
+                  and pr.role = 'admin') as registrations_admins
         from generate_series(((now() at time zone :tz) - make_interval(days => :days - 1))::date,
                              (now() at time zone :tz)::date, interval '1 day') d""", **p)
     hourly = await _rows(session, f"""
@@ -78,7 +82,11 @@ async def overview(session: AsyncSession, ai: GeminiService | None, days: int, i
     monthly = await _rows(session, """
         select to_char(m, 'YYYY-MM') as month,
                (select count(*) from public.profiles pr
-                 where date_trunc('month', pr.created_at at time zone :tz) = m) as registrations
+                 where date_trunc('month', pr.created_at at time zone :tz) = m) as registrations,
+               (select count(*) from public.profiles pr
+                 where date_trunc('month', pr.created_at at time zone :tz) = m and pr.role = 'bidder') as users,
+               (select count(*) from public.profiles pr
+                 where date_trunc('month', pr.created_at at time zone :tz) = m and pr.role = 'admin') as admins
         from generate_series(date_trunc('month', now() at time zone :tz) - interval '11 months',
                              date_trunc('month', now() at time zone :tz), interval '1 month') m""", **p)
 
@@ -95,6 +103,9 @@ async def overview(session: AsyncSession, ai: GeminiService | None, days: int, i
         from public.auctions a where {demo}""", **p)
     results = await _rows(session, f"""
         select a.currency, count(*) filter (where r.outcome = 'winner') as successful,
+               count(*) filter (where r.outcome = 'reserve_not_met') as reserve_not_met,
+               count(*) filter (where r.outcome = 'no_valid_bids') as no_valid_bids,
+               count(*) filter (where r.outcome = 'no_bids') as no_bids,
                count(*) as finalised, coalesce(sum(r.clearing_price) filter (where r.outcome = 'winner'), 0) as winning_value
         from public.auction_results r join public.auctions a on a.id = r.auction_id
         where a.status = 'closed' and {demo} group by a.currency""", **p)
@@ -162,7 +173,9 @@ async def overview(session: AsyncSession, ai: GeminiService | None, days: int, i
         "traffic": {**traffic, "daily": daily, "hourly": hourly, "top_routes": top_routes, "referrers": referrers,
                     "peak_hour": max(hourly, key=lambda h: h["views"])["hour"] if traffic["views"] else None,
                     "tracking": "First-party, anonymous; Do-Not-Track honoured. Collected since migration 015."},
-        "users": {**users, "daily": [{"day": d["day"], "registrations": d["registrations"]} for d in daily],
+        "users": {**users, "daily": [{"day": d["day"], "registrations": d["registrations"],
+                                      "users": d["registrations_users"], "admins": d["registrations_admins"]}
+                                     for d in daily],
                   "monthly": monthly},
         "auctions": {**auctions, "results_by_currency": results},
         "revenue": {"available": False,

@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.session import unit_of_work
 from app.core.bid_crypto import BidCipher
-from app.repositories import audit, lifecycle as repo
+from app.repositories import audit, bids as bids_repo, lifecycle as repo
 from app.services import bid_reveal, search as search_service
 
 logger = logging.getLogger("app.lifecycle")
@@ -32,6 +32,9 @@ async def run_tick(session: AsyncSession) -> dict[str, int]:
                     session, actor_id=None, action=action, entity_type="auction",
                     entity_id=str(auction_id), metadata={"via": "scheduler", **extra},
                 )
+        # Closed with no ACTIVE bids: any bids it had were all withdrawn -> neutral notice to those bidders.
+        for auction_id in closed:
+            await bids_repo.notify_withdrawn_at_close(session, auction_id)
     return {"went_live": len(went_live), "closing": len(closing), "closed": len(closed)}
 
 

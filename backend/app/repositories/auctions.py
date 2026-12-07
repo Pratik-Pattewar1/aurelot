@@ -24,7 +24,7 @@ _PUBLIC_COLUMNS = f"""
     a.starting_price, a.currency, a.start_time, a.end_time,
     a.status::text as status, a.created_at,
     case when a.show_bid_count
-         then (select count(*) from public.bids b where b.auction_id = a.id)
+         then (select count(*) from public.bids b where b.auction_id = a.id and b.withdrawn_at is null)
     end as bid_count,
     {_PRIMARY_IMAGE},
     (select coalesce(array_agg(x.storage_path), '{{}}') from (
@@ -38,7 +38,7 @@ _ADMIN_COLUMNS = f"""
     a.status::text as status, a.show_bid_count, a.created_by,
     a.created_at, a.updated_at, a.version, a.cancel_reason,
     (a.catalog_key is not null) as is_demo,
-    (select count(*) from public.bids b where b.auction_id = a.id) as bid_count,
+    (select count(*) from public.bids b where b.auction_id = a.id and b.withdrawn_at is null) as bid_count,
     {_PRIMARY_IMAGE}
 """
 
@@ -67,25 +67,24 @@ async def db_now(session: AsyncSession):
 # Marketplace (bidder-facing)
 # ---------------------------------------------------------------------------
 async def list_by_status(
-    session: AsyncSession, statuses: Sequence[str], limit: int, offset: int
+    session: AsyncSession, statuses: Sequence[str], limit: int, offset: int, category: str | None = None
 ) -> tuple[list[RowMapping], int]:
-    params = {"statuses": list(statuses), "limit": limit, "offset": offset}
+    params = {"statuses": list(statuses), "limit": limit, "offset": offset, "category": category}
+    # Visibility (status) is always applied; the category only narrows it further.
+    where = "a.status::text = any(:statuses) and (cast(:category as text) is null or a.category = :category)"
     rows = await session.execute(
         text(
             f"""
             select {_PUBLIC_COLUMNS}
             from public.auctions a
-            where a.status::text = any(:statuses)
+            where {where}
             order by {_MARKETPLACE_ORDER}
             limit :limit offset :offset
             """
         ),
         params,
     )
-    total = await session.scalar(
-        text("select count(*) from public.auctions a where a.status::text = any(:statuses)"),
-        params,
-    )
+    total = await session.scalar(text(f"select count(*) from public.auctions a where {where}"), params)
     return list(rows.mappings().all()), int(total or 0)
 
 

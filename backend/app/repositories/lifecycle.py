@@ -47,7 +47,7 @@ async def begin_closing_due(session: AsyncSession) -> list[UUID]:
 
 
 async def finalize_without_bids(session: AsyncSession) -> list[UUID]:
-    """closing -> closed for auctions that received no bids (deterministic: no winner).
+    """closing -> closed for auctions with no ACTIVE bids (none placed, or all withdrawn): no winner.
     Auctions WITH bids stay in 'closing' for the sealed-bid reveal engine (Phase 2)."""
     rows = await session.execute(
         text(
@@ -55,7 +55,7 @@ async def finalize_without_bids(session: AsyncSession) -> list[UUID]:
             with due as (
               select a.id from public.auctions a
               where a.status = 'closing'
-                and not exists (select 1 from public.bids b where b.auction_id = a.id)
+                and not exists (select 1 from public.bids b where b.auction_id = a.id and b.withdrawn_at is null)
               for update of a skip locked
             ),
             results as (

@@ -19,7 +19,7 @@ CATEGORY_BOOST = 0.12
 _PUBLIC = """
     a.id, a.title, a.description, a.category, a.item_condition, a.starting_price, a.currency,
     a.start_time, a.end_time, a.status::text as status, a.created_at,
-    case when a.show_bid_count then (select count(*) from public.bids b where b.auction_id = a.id) end as bid_count,
+    case when a.show_bid_count then (select count(*) from public.bids b where b.auction_id = a.id and b.withdrawn_at is null) end as bid_count,
     (select i.storage_path from public.auction_images i where i.auction_id = a.id
      order by i.is_primary desc, i.sort_order, i.created_at limit 1) as primary_image_path,
     (select coalesce(array_agg(x.storage_path), '{}') from (
@@ -71,9 +71,13 @@ def _hit(row, storage: StorageClient, relevance: float | None) -> SearchHit:
     return SearchHit(**data, relevance=None if relevance is None else round(relevance, 3))
 
 
-async def search(session: AsyncSession, storage: StorageClient, embedder: Embedder, raw: str, limit: int = 20) -> SearchResponse:
+async def search(session: AsyncSession, storage: StorageClient, embedder: Embedder, raw: str, limit: int = 20,
+                 *, category: str | None = None) -> SearchResponse:
     p = parse_query(raw)
     where, params = _filters(p)
+    if category is not None:  # explicit marketplace filter (?category=); visibility rules still apply
+        where += " and a.category = :category"
+        params["category"] = category
     category_only = bool(p.categories) and p.text == " ".join(p.categories).lower()
     if category_only:  # e.g. "electronics available for bidding": the category IS the request
         where += " and a.category = any(:cats)"

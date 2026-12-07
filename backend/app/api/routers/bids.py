@@ -2,13 +2,18 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Request, Response, status
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Request, Response, status
 from sqlalchemy import text
 
-from app.api.deps import BidCipherDep, CurrentUserDep, SessionDep
+from app.api.deps import BidCipherDep, CurrentUserDep, SessionDep, StorageDep
 from app.core.errors import NotFoundError
-from app.schemas.bid import AuctionResult, BidReceipt, BidSubmit, MyBid, Notification
-from app.services import bidding, results
+from app.schemas.bid import (
+    AuctionResult, BidReceipt, BidSubmit, MyBid, MyBidHistory, MyBidSummary, Notification, WithdrawalReceipt,
+)
+from app.schemas.common import Page
+from app.services import bidding, my_bids, results
 
 router = APIRouter(tags=["bidding"])
 
@@ -27,6 +32,34 @@ async def submit_bid(
     if receipt.duplicate:
         response.status_code = status.HTTP_200_OK
     return receipt
+
+
+@router.post("/auctions/{auction_id}/bid/withdraw", response_model=WithdrawalReceipt,
+             summary="Withdraw your current sealed bid while the auction is live (no amount involved)")
+async def withdraw_bid(
+    auction_id: UUID, user: CurrentUserDep, session: SessionDep, cipher: BidCipherDep, request: Request,
+) -> WithdrawalReceipt:
+    return await bidding.withdraw_bid(
+        session, cipher, user, auction_id,
+        client_ip=request.client.host if request.client else None,
+        user_agent=request.headers.get("user-agent"),
+    )
+
+
+@router.get("/me/bids", response_model=Page[MyBidSummary],
+            summary="Auctions you have bid on (never an amount before official closure)")
+async def list_my_bids(
+    user: CurrentUserDep, session: SessionDep, storage: StorageDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> Page[MyBidSummary]:
+    return await my_bids.list_my_bids(session, storage, user, limit, offset)
+
+
+@router.get("/me/bids/{auction_id}/events", response_model=MyBidHistory,
+            summary="Your own bid history for one auction (commitments and times only)")
+async def my_bid_events(auction_id: UUID, user: CurrentUserDep, session: SessionDep) -> MyBidHistory:
+    return await my_bids.my_bid_history(session, user, auction_id)
 
 
 @router.get("/auctions/{auction_id}/my-bid", response_model=MyBid, summary="Your current sealed bid receipt")

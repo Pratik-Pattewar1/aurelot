@@ -28,8 +28,11 @@ async def compute(session: AsyncSession) -> dict:
         """select count(*) as sealed_bids, count(distinct bidder_id) as distinct_bidders,
                   coalesce(round(avg(c)::numeric, 2), 0) as avg_bidders_per_auction
            from public.bids b
-           left join (select auction_id, count(*) c from public.bids group by 1) x using (auction_id)""")).mappings().one()
-    revisions = await session.scalar(text("select count(*) from public.bid_events where event = 'revised'"))
+           left join (select auction_id, count(*) c from public.bids where withdrawn_at is null group by 1) x
+             using (auction_id)
+           where b.withdrawn_at is null  -- withdrawn bids are not participation in the outcome""")).mappings().one()
+    revisions = await session.scalar(text(
+        "select count(*) from public.bid_events where event in ('revised', 'resubmitted')"))
 
     outcomes = {r[0]: r[1] for r in (await q(
         "select outcome, count(*) from public.auction_results group by 1")).all()}

@@ -15,6 +15,19 @@ AuctionStatus = Literal["draft", "scheduled", "live", "closing", "closed", "canc
 # Statuses a bidder may ever see.
 PUBLIC_STATUSES: tuple[AuctionStatus, ...] = ("scheduled", "live", "closing", "closed")
 
+# Canonical marketplace categories: the exact values stored in auctions.category
+# (same spelling as the admin form and the AI listing assistant).
+Category = Literal[
+    "Art", "Cameras", "Books", "Collectibles", "Electronics", "Furniture", "Textiles", "Antiques",
+    "Musical Instruments", "Handcrafted", "Home Decor", "Jewellery", "Tech Accessories", "Vintage",
+    "Watches", "Fashion", "Sports",
+]
+CATEGORIES: tuple[str, ...] = Category.__args__  # type: ignore[attr-defined]
+
+
+class CategoryList(BaseModel):
+    items: list[str]
+
 # Upper bound on prices (minor units) to reject absurd input: 1e12 paise = ₹10 billion.
 MAX_PRICE = 1_000_000_000_000
 

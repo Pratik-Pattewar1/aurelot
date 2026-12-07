@@ -132,6 +132,8 @@ async def _finalize_locked(session: AsyncSession, cipher: BidCipher, auction) ->
         else:
             await repo.insert_notification(session, b.bidder_id, "auction.ended",
                                            {**base, "outcome": outcome, "your_bid_valid": b.valid})
+    # Bidders whose bid was still withdrawn: neutral notice, never won/lost (their bid was not opened).
+    await repo.notify_withdrawn_at_close(session, auction_id)
 
 
 async def finalize_due(session_factory: async_sessionmaker[AsyncSession], cipher: BidCipher | None) -> int:
