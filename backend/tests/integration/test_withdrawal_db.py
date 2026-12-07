@@ -333,7 +333,10 @@ async def test_close_sends_neutral_notice_to_withdrawn_and_normal_notices_to_oth
 
 async def test_all_withdrawn_close_notifies_each_withdrawn_bidder_once(db):
     admin, a, b = await _user(db, "admin"), await _user(db), await _user(db)
-    aid = await auction(db, admin, ends="5 seconds")
+    # end_time is locked once live (guard_auction_update), so the window must cover all four
+    # bid/withdraw calls (each writes a notification + email-outbox row over the network);
+    # wait_until_ended then waits on the database clock for the remainder.
+    aid = await auction(db, admin, ends="20 seconds")
     await bid(db, aid, a, 30_000)
     await bid(db, aid, b, 31_000)
     await withdraw(db, aid, a)

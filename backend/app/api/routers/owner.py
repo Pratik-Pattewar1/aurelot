@@ -10,7 +10,7 @@ from fastapi import APIRouter, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 
 from app.api.deps import OwnerDep, SessionDep
-from app.services import accounts, ai_quota, owner_analytics
+from app.services import accounts, ai_quota, email_center, owner_analytics
 
 router = APIRouter(prefix="/owner", tags=["owner"])
 Period = Literal["7", "30", "90", "all"]
@@ -105,9 +105,22 @@ class QuotaSetting(BaseModel):
     note: str | None = Field(default=None, max_length=300)
 
 
-@router.put("/ai-quotas/{provider}", summary="Set a verified daily request limit (labelled as configured)")
+@router.patch("/ai-quotas/{provider}", summary="Set a verified daily request limit (labelled as configured)")
 async def set_ai_quota(
     provider: Literal["gemini", "groq"], body: QuotaSetting, owner: OwnerDep, session: SessionDep, request: Request,
 ) -> dict:
     await ai_quota.configure(session, owner.id, provider, body.daily_request_limit, body.note)
     return await ai_quota.status(session, request.app.state.settings)
+
+
+@router.get("/email-delivery", summary="Email delivery status (templates, statuses and error codes only; no addresses)")
+async def email_delivery(_: OwnerDep, session: SessionDep, request: Request,
+                         days: Annotated[int, Query(ge=1, le=365)] = 30) -> dict:
+    config = getattr(request.app.state, "mail_config", None)
+    mode = config.mode if config else request.app.state.settings.email_mode
+    return await email_center.delivery_overview(session, mode, days)
+
+
+@router.post("/email-delivery/{outbox_id}/retry", summary="Queue a failed email again (audited)")
+async def retry_email(owner: OwnerDep, session: SessionDep, outbox_id: UUID) -> dict:
+    return await email_center.retry(session, owner.id, outbox_id)

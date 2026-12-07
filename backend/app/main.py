@@ -16,7 +16,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routers import admin, ai, auctions, auth, bids, health, me, owner, search, telemetry
+from app.api.routers import admin, ai, auctions, auth, bids, email, health, me, owner, search, telemetry
 from app.ai.gemini import GeminiService
 from app.ai.groq import GroqService
 from app.ai.router import AIRouter
@@ -29,6 +29,7 @@ from app.core.errors import register_exception_handlers
 from app.core.request_guard import RequestGuardMiddleware
 from app.core.security import SupabaseTokenVerifier
 from app.db.session import create_engine, create_session_factory
+from app.mail import modes as mail_modes, providers as mail_providers, worker as mail_worker
 from app.services import lifecycle
 from app.services.storage import StorageClient
 
@@ -80,9 +81,25 @@ def create_app(
         if not app.state.storage.configured:
             logging.getLogger("app").warning("SUPABASE_SECRET_KEY not set: image uploads are disabled")
 
+        # Email: validate the mode BEFORE anything can be sent. An unsafe combination (e.g. live
+        # outside production, or live on the isolated test database) stops the app (fail closed).
+        async with app.state.session_factory() as mail_session:
+            app.state.mail_config = await mail_modes.validate(settings, mail_session)
+        app.state.mail_provider = mail_providers.build_provider(settings, app.state.mail_config)
+        logging.getLogger("app.mail").info("Email mode: %s", app.state.mail_config.mode)
+
         scheduler: AsyncIOScheduler | None = None
-        if settings.lifecycle_enabled:
+        if settings.lifecycle_enabled or settings.email_worker_enabled:
             scheduler = AsyncIOScheduler(timezone="UTC")
+        if settings.email_worker_enabled:
+            scheduler.add_job(
+                mail_worker.scheduled_job, "interval", seconds=settings.email_worker_interval_seconds,
+                args=[app.state.session_factory, app.state.mail_provider, app.state.mail_config,
+                      settings.email_token_secret.get_secret_value() if settings.email_token_secret else None,
+                      settings.email_batch_size],
+                id="email-worker", max_instances=1, coalesce=True,
+            )
+        if settings.lifecycle_enabled:
             scheduler.add_job(
                 lifecycle.scheduled_job, "interval", seconds=settings.lifecycle_interval_seconds,
                 args=[app.state.session_factory, app.state.bid_cipher, app.state.embedder,
@@ -90,6 +107,7 @@ def create_app(
                 id="auction-lifecycle",
                 max_instances=1, coalesce=True, next_run_time=datetime.now(UTC),
             )
+        if scheduler:
             scheduler.start()
         try:
             yield
@@ -137,7 +155,7 @@ def create_app(
     register_exception_handlers(app)
 
     for router in (health.router, auth.router, me.router, auctions.router, bids.router, admin.router, ai.router, search.router,
-                   owner.router, telemetry.router):
+                   owner.router, telemetry.router, email.router):
         app.include_router(router, prefix=API_PREFIX)
 
     return app

@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 
 import { AccountDirectory } from "./accounts";
 import { Bars, Distribution, GroupedColumns, Legend } from "./charts";
+import { EmailDelivery } from "./email-delivery";
 import { AdminActivity, AuditLog, QuotaMonitor, RegistrationStats } from "./sections";
 
 interface Overview {
@@ -70,6 +71,7 @@ const SECTIONS = [
   { id: "admin-activity", label: "Admin Activity", group: "Marketplace", note: "Auction counts per administrator (including the Owner's own listings)." },
   { id: "ai", label: "AI Providers and Usage", group: "Provider operations", note: "Configured providers, models and recorded usage. Token counts are as reported by the provider." },
   { id: "quotas", label: "API Quota Monitoring", group: "Provider operations", note: "Percentages appear only when a real daily limit is known. Updates every minute." },
+  { id: "email", label: "Email Delivery", group: "Provider operations", note: "Transactional email status by template. Addresses and email content are never shown. Updates every minute." },
   { id: "suspensions", label: "Account Suspension", group: "Governance", note: "Suspended accounts are signed out, blocked from signing in and refused by every protected API. Find accounts to suspend under Registered Users / Registered Admins." },
   { id: "audit", label: "Activity and Audit Logs", group: "Governance", note: "Read-only view of the tamper-evident audit chain." },
 ] as const;
@@ -180,6 +182,7 @@ export function OwnerDashboard({ initialSection }: { initialSection?: string }) 
       : section === "admins" ? <SectionCard title="Admin directory"><AccountDirectory key="admins" role="admin" /></SectionCard>
       : section === "admin-activity" ? <SectionCard title="Auctions per administrator"><AdminActivity /></SectionCard>
       : section === "quotas" ? <SectionCard title="Provider quotas"><QuotaMonitor /></SectionCard>
+      : section === "email" ? <SectionCard title="Email delivery"><EmailDelivery /></SectionCard>
       : section === "suspensions" ? (
         <SectionCard title="Suspended accounts">
           <h3 className="font-medium">Suspended users</h3><AccountDirectory key="suspended-users" role="bidder" onlySuspended />

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { DangerZone } from "@/features/auth/components/danger-zone";
+import { EmailPreferencesSection } from "@/features/email/email-preferences";
 import { useMe } from "@/features/auth/hooks/use-me";
 import { formatDateTime } from "@/lib/format";
 
@@ -23,6 +24,7 @@ export function AccountPanel() {
           <dt className="text-muted-foreground">Member since</dt><dd>{formatDateTime(me.created_at)}</dd>
         </dl>
       </section>
+      <EmailPreferencesSection />
       {/* The single Owner never gets a self-service deletion option (FastAPI and the database refuse it too). */}
       {me.role !== "owner" && (
         <Suspense>

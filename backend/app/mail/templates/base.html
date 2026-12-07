@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background:#e8e6e1;-webkit-text-size-adjust:100%;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#e8e6e1;">{{ preheader }}</div>
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#e8e6e1;">
+  <tr>
+    <td align="center" style="padding:32px 16px;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;">
+        <tr>
+          <td style="padding:0 0 20px 0;font-family:Georgia,'Times New Roman',serif;font-size:24px;letter-spacing:6px;color:#16161a;">
+            <span style="color:#6e1e2b;">&#9679;</span>&nbsp;AURELOT
+          </td>
+        </tr>
+        <tr>
+          <td style="background:#ffffff;border:1px solid #d9d6cf;padding:36px 32px;">
+            <p style="margin:0 0 12px 0;font-family:'Courier New',monospace;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#6e1e2b;">{{ eyebrow }}</p>
+            <h1 style="margin:0 0 20px 0;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.25;font-weight:normal;color:#16161a;">{{ heading }}</h1>
+            {% for paragraph in paragraphs %}
+            <p style="margin:0 0 16px 0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.6;color:#16161a;">{{ paragraph }}</p>
+            {% endfor %}
+            {% if cta_url %}
+            <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0 8px 0;">
+              <tr>
+                <td style="background:#6e1e2b;">
+                  <a href="{{ cta_url }}" style="display:inline-block;padding:14px 24px;font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none;">{{ cta_label }}</a>
+                </td>
+              </tr>
+            </table>
+            {% endif %}
+            {% for note in notes %}
+            <p style="margin:20px 0 0 0;padding-top:16px;border-top:1px solid #d9d6cf;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:1.5;color:#5b5a57;">{{ note }}</p>
+            {% endfor %}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 4px 0 4px;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#5b5a57;">
+            <p style="margin:0 0 8px 0;">{{ footer_reason }}</p>
+            {% if unsubscribe_url %}
+            <p style="margin:0 0 8px 0;"><a href="{{ preferences_url }}" style="color:#6e1e2b;">Email preferences</a> &nbsp;&middot;&nbsp; <a href="{{ unsubscribe_url }}" style="color:#6e1e2b;">Unsubscribe from {{ category_label }}</a></p>
+            {% endif %}
+            <p style="margin:0;">AURELOT &middot; Sealed-bid auctions where offers stay private and results can be verified.</p>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

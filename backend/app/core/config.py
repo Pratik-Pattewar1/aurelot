@@ -105,6 +105,24 @@ class Settings(BaseSettings):
     # One reminder per auction to its bidders when this close to the end (0 disables).
     closing_reminder_hours: int = 24
 
+    # --- Transactional email (Step 3) ---
+    # log: render and record only (nothing leaves the server). sandbox: send through the provider
+    # ONLY to EMAIL_SANDBOX_ALLOWLIST addresses. live: send to real recipients (production only;
+    # refused on the isolated test database). See app/mail/modes.py.
+    email_mode: Literal["log", "sandbox", "live"] = "log"
+    email_worker_enabled: bool = True
+    email_worker_interval_seconds: int = 15
+    email_batch_size: int = 20
+    email_max_attempts: int = 8
+    email_from: str = "AURELOT <no-reply@example.invalid>"
+    email_provider: Literal["resend"] = "resend"
+    resend_api_key: SecretStr | None = None
+    email_sandbox_allowlist: str = ""          # comma-separated addresses (sandbox mode only)
+    email_token_secret: SecretStr | None = None  # signs unsubscribe links
+    app_public_url: str = "http://localhost:3000"           # links inside emails
+    api_public_url: str = "http://localhost:8000/api/v1"    # one-click unsubscribe endpoint
+    email_preview_dir: str | None = None       # log mode only: write rendered previews here (dev/test)
+
     # --- HTTP ---
     cors_origins: str = "http://localhost:3000"
 
@@ -126,7 +144,8 @@ class Settings(BaseSettings):
         return value
 
     @field_validator("supabase_jwt_secret", "supabase_secret_key", "bid_encryption_keys", "gemini_api_key",
-                     "groq_api_key", "oauth_intent_secret", "gemini_daily_request_limit", "groq_daily_request_limit", mode="before")
+                     "groq_api_key", "oauth_intent_secret", "gemini_daily_request_limit", "groq_daily_request_limit",
+                     "resend_api_key", "email_token_secret", "email_preview_dir", mode="before")
     @classmethod
     def _empty_secret_is_none(cls, value: object) -> object:
         return None if value in ("", None) else value

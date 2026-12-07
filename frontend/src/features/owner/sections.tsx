@@ -141,7 +141,7 @@ function QuotaCard({ p }: { p: ProviderQuota }) {
   const [limit, setLimit] = useState(p.owner_setting?.daily_request_limit?.toString() ?? "");
   const save = useMutation({
     mutationFn: () => authedApi(`/owner/ai-quotas/${p.provider}`, {
-      method: "PUT", body: JSON.stringify({ daily_request_limit: limit.trim() ? Number(limit) : null }),
+      method: "PATCH", body: JSON.stringify({ daily_request_limit: limit.trim() ? Number(limit) : null }),
     }),
     onSuccess: () => { toast.success("Limit saved"); void qc.invalidateQueries({ queryKey: ["owner", "ai-quotas"] }); },
     onError: (e) => toast.error(e instanceof ApiError ? e.message : "Could not save"),

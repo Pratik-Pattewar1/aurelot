@@ -1,0 +1,16 @@
+AURELOT
+{{ eyebrow }}
+
+{{ heading }}
+
+{% for paragraph in paragraphs %}{{ paragraph }}
+
+{% endfor %}{% if cta_url %}{{ cta_label }}: {{ cta_url }}
+
+{% endif %}{% for note in notes %}{{ note }}
+
+{% endfor %}--
+{{ footer_reason }}
+{% if unsubscribe_url %}Email preferences: {{ preferences_url }}
+Unsubscribe from {{ category_label }}: {{ unsubscribe_url }}
+{% endif %}AURELOT - Sealed-bid auctions where offers stay private and results can be verified.

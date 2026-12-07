@@ -15,7 +15,7 @@ export default async function AccountPage() {
       <PageIntro
         crumbs={[{ label: "AURELOT", href: "/" }, { label: "Account" }]}
         title="Account settings"
-        description="Your profile, sign-in methods and account controls."
+        description="Your profile, email preferences and account controls."
       />
       <PageBody>
         <div className="max-w-3xl"><AccountPanel /></div>

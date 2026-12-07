@@ -35,7 +35,8 @@ async def _as_role(conn: asyncpg.Connection, role: str, user_id: str | None = No
 
 
 @pytest.mark.parametrize("role", ["anon", "authenticated"])
-@pytest.mark.parametrize("table", ["bids", "bid_events", "audit_logs", "page_views", "ai_usage"])
+@pytest.mark.parametrize("table", ["bids", "bid_events", "audit_logs", "page_views", "ai_usage",
+                                   "email_outbox", "email_suppressions", "email_templates_map"])
 async def test_confidential_tables_are_unreadable_by_clients(role, table):
     conn = await _connect()
     tx = conn.transaction()

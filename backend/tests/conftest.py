@@ -51,6 +51,7 @@ def make_settings(**overrides: Any) -> Settings:
         "supabase_url": SUPABASE_URL,
         "app_env": "test",
         "lifecycle_enabled": False,
+        "email_worker_enabled": False,
         "embeddings_enabled": False,
         "_env_file": None,  # never read a developer's real backend/.env in unit tests
     }
