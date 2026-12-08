@@ -12,7 +12,7 @@ export type AccountType = "user" | "admin";
  * owner). On SIGN-IN it is cosmetic: the destination always comes from the role that
  * FastAPI reports for the account.
  */
-export function AccountTypeTabs({ value, onChange, mode = "register" }: {
+export function AccountTypeTabs({ value, onChange }: {
   value: AccountType; onChange: (v: AccountType) => void; mode?: "signin" | "register";
 }) {
   // Figma 04 "Auth / Role selector". The choice is a request: permissions are checked server-side.
@@ -20,13 +20,10 @@ export function AccountTypeTabs({ value, onChange, mode = "register" }: {
     { v: "user" as const, label: "User", hint: "Browse & bid" },
     { v: "admin" as const, label: "Admin", hint: "Manage auctions" },
   ];
-  const signin = mode === "signin";
   return (
     <div className="grid gap-2">
-      {/* Sign-in keeps the group's accessible name but shows no caption. */}
-      {!signin && <p id="account-type-label" className="text-sm">Choose how you’ll use AURELOT</p>}
-      <div role="radiogroup" aria-labelledby={signin ? undefined : "account-type-label"} aria-label={signin ? "Account type" : undefined}
-           className="grid grid-cols-2 gap-2">
+      {/* No visible caption; the group keeps its accessible name. */}
+      <div role="radiogroup" aria-label="Account type" className="grid grid-cols-2 gap-2">
         {options.map(({ v, label, hint }) => (
           <button
             key={v}
@@ -44,12 +41,8 @@ export function AccountTypeTabs({ value, onChange, mode = "register" }: {
           </button>
         ))}
       </div>
-      {/* Sign-in shows no helper text under the cards (the role is still verified server-side). */}
-      {!signin && (value === "admin" ? (
-        <p className="text-[13px] text-carbon/80">Admin selection does not grant access. Your account permissions are checked.</p>
-      ) : (
-        <p className="text-sm text-carbon/80">You can browse public auctions without an account.</p>
-      ))}
+      {/* No helper text under the cards: the chosen type is only a request and the role is
+          always verified server-side (sign-in) or mapped by the database trigger (registration). */}
     </div>
   );
 }

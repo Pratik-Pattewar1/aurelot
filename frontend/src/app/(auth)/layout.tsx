@@ -12,8 +12,8 @@ import { AuthHeadline } from "@/features/auth/components/auth-headline";
  */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-svh flex-col bg-stone">
-      <header className="flex items-center justify-between gap-4 px-4 py-4 sm:px-8 lg:px-16 lg:py-5">
+    <div className="group/auth flex min-h-svh flex-col bg-stone">
+      <header className="flex items-center justify-between gap-4 px-4 py-4 sm:px-8 lg:px-16 lg:py-5 lg:group-has-[[data-auth-dense]]/auth:py-3">
         <Brand className="[&_svg]:h-8 sm:[&_svg]:h-9" />
         <Link href="/marketplace" className="inline-flex items-center gap-1.5 text-[15px] text-oxblood hover:underline">
           <ArrowLeft className="size-4" aria-hidden /> Browse auctions
@@ -40,12 +40,12 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </div>
         </aside>
 
-        <main className="w-full bg-paper px-5 py-8 sm:mx-auto sm:max-w-[500px] sm:px-10 sm:py-9">
+        <main className="w-full bg-paper px-5 py-8 sm:mx-auto sm:max-w-[500px] sm:px-10 sm:py-9 lg:has-[[data-auth-dense]]:py-7">
           <div className="w-full">{children}</div>
         </main>
       </div>
 
-      <footer className="flex flex-wrap items-center justify-between gap-2 px-4 py-4 text-sm text-muted-foreground sm:px-8 lg:px-16">
+      <footer className="flex flex-wrap items-center justify-between gap-2 px-4 py-4 text-sm text-muted-foreground sm:px-8 lg:px-16 lg:group-has-[[data-auth-dense]]/auth:py-3">
         <span>© {new Date().getFullYear()} AURELOT</span>
         <span>Public auctions are always open to browse.</span>
       </footer>

@@ -5,9 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { AccountTypeTabs, destinationFor, type AccountType } from "@/features/auth/account-type";
-import { AuthField, AuthHeading, AuthNotice, AuthSecondary, AuthSubmit, AuthTextLink, authInput, PasswordInput } from "@/features/auth/components/auth-ui";
+import { AuthField, AuthHeading, AuthNotice, AuthSecondary, AuthSubmit, AuthTextLink, authInput, MethodDivider, PasswordInput } from "@/features/auth/components/auth-ui";
 import { ResendVerification, verificationRedirect } from "@/features/auth/components/email-actions";
-import { GoogleButton, OrDivider, rememberMethod, useLastMethod } from "@/features/auth/components/google-button";
+import { GoogleButton, rememberMethod, useLastMethod } from "@/features/auth/components/google-button";
 import { OAUTH_ERRORS } from "@/features/auth/oauth";
 import { type FieldErrors, MIN_PASSWORD, validate } from "@/features/auth/registration-validation";
 import { safeNextPath } from "@/features/auth/safe-next-path";
@@ -101,16 +101,12 @@ export function RegisterForm() {
 
   const err = (k: keyof FieldErrors) => fields[k] ?? null;
   return (
-    <div className="grid gap-8">
-      <AuthHeading title="Create account" description="Join AURELOT with your email or Google account." />
-      <form onSubmit={onSubmit} className="grid gap-7" noValidate>
+    <div className="grid gap-4" data-auth-dense>
+      <AuthHeading title="Create account" />
+      {/* Same order as Sign in: email registration first, Google below the divider. */}
+      <form onSubmit={onSubmit} className="grid gap-3 [@media(max-height:820px)]:gap-2.5" noValidate>
         <AccountTypeTabs value={type} onChange={setType} mode="register" />
         {error && <AuthNotice tone="error">{error}</AuthNotice>}
-
-        <div className="grid gap-5">
-          <GoogleButton type={type} mode="register" next={searchParams.get("next")} lastMethod={lastMethod} />
-          <OrDivider label="or continue with email" />
-        </div>
 
         <AuthField id="fullName" label="Full name" required error={err("fullName")}>
           <input id="fullName" name="fullName" autoComplete="name" required maxLength={120} placeholder="Your full name"
@@ -128,13 +124,20 @@ export function RegisterForm() {
                          invalid={Boolean(err("password"))} describedBy={err("password") ? "password-error" : "password-hint"} />
         </AuthField>
 
-        <AuthSubmit pending={pending} pendingLabel="Creating account…">{type === "admin" ? "Create admin account" : "Create account"}</AuthSubmit>
-
-        <p className="text-sm text-muted-foreground">
+        <p className="text-[13px] leading-snug text-muted-foreground">
           By registering you accept our <Link href="/privacy" className="underline underline-offset-2">privacy notice</Link>,
           including how your sign-up IP address and approximate location are used.
         </p>
-        <AuthTextLink href={`/login?next=${encodeURIComponent(next)}`}>Already have an account? Sign in</AuthTextLink>
+
+        <AuthSubmit pending={pending} pendingLabel="Creating account…">{type === "admin" ? "Create admin account" : "Create account"}</AuthSubmit>
+
+        <MethodDivider label="Or continue with" />
+
+        <GoogleButton type={type} mode="register" next={searchParams.get("next")} lastMethod={lastMethod} />
+
+        <p className="text-center text-[15px] text-carbon/80">
+          Already have an account? <AuthTextLink href={`/login?next=${encodeURIComponent(next)}`}>Sign in</AuthTextLink>
+        </p>
       </form>
     </div>
   );
