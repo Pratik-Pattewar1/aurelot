@@ -6,13 +6,13 @@ services:
     name: aurelot-api
     runtime: python
     rootDir: backend
-    # Always-on instance required: the auction lifecycle (opening, closing, reveal) and the email
-    # worker run inside this process on APScheduler. A free instance sleeps when idle, which would
-    # stop auctions from closing on time. Choose the instance type before applying.
-    plan: starter
-    # REQUIRED before applying: uncomment and set the Render region closest to the production
-    # Supabase project's region (every API request makes several database round trips).
-    # region: singapore
+    # Free instance. The auction lifecycle (opening, closing, reveal) and the email worker run inside
+    # this process on APScheduler, so they pause while a free instance sleeps after inactivity; on
+    # the next request the instance wakes and the first tick catches up (auctions past their end
+    # time close then). A paid always-on instance removes that delay.
+    plan: free
+    # Same region as the production Supabase database (ap-southeast-1, Singapore).
+    region: singapore
     # Exactly one instance and one Uvicorn worker. The scheduled jobs are safe if two processes
     # overlap briefly during a zero-downtime deploy (FOR UPDATE SKIP LOCKED + dedupe keys), but
     # scaling out would only duplicate work. Do not enable autoscaling.
