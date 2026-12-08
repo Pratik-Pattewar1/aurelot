@@ -28,15 +28,21 @@ API = "https://api.groq.com/openai/v1/chat/completions"
 
 def strict_schema(model: type[BaseModel]) -> dict:
     """Pydantic JSON schema -> the subset strict json_schema mode accepts:
-    refs inlined, every property required, no additional properties, no titles/defaults."""
+    refs inlined, every property required, no additional properties, no titles/defaults.
+
+    "title" and "default" are removed only as schema KEYWORDS. Inside a `properties` block the
+    keys are field names (e.g. the listing's `title` field) and are always kept."""
     raw = model.model_json_schema()
     defs = raw.pop("$defs", {})
 
-    def walk(node):
+    def walk(node, *, field_names: bool = False):
         if isinstance(node, dict):
+            if field_names:  # {field name: field schema}: keep every field
+                return {name: walk(schema) for name, schema in node.items()}
             if "$ref" in node:
                 return walk(copy.deepcopy(defs[node["$ref"].split("/")[-1]]))
-            node = {k: walk(v) for k, v in node.items() if k not in ("title", "default")}
+            node = {k: walk(v, field_names=(k == "properties")) for k, v in node.items()
+                    if k not in ("title", "default")}
             if node.get("type") == "object" and "properties" in node:
                 node["required"] = list(node["properties"])
                 node["additionalProperties"] = False

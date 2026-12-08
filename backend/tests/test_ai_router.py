@@ -11,6 +11,7 @@ from app.ai import router as router_mod
 from app.ai.gemini import AIResult, AIUnavailable
 from app.ai.groq import GroqService, strict_schema
 from app.ai.listing import ListingDraftAI
+from app.services.analytics import AnalyticsReportAI
 from app.core.config import Settings
 from app.services import ai_quota
 
@@ -62,7 +63,8 @@ async def test_gemini_is_primary(monkeypatch):
     assert r.model == "gemini-x" and groq.calls == 0
 
 
-@pytest.mark.parametrize("reason", ["rate_limited", "quota_exhausted", "upstream_error", "timeout", "circuit_open"])
+@pytest.mark.parametrize("reason", ["rate_limited", "quota_exhausted", "upstream_error", "timeout", "circuit_open",
+                                    "invalid_response"])
 async def test_gemini_failure_falls_back_to_groq(monkeypatch, reason):
     gem, groq = FakeProvider(error=AIUnavailable(reason)), FakeProvider(AIResult(Out(colour="blue"), "qwen", False, 1))
     r = await _router(gem, groq, monkeypatch).generate_json(task="t", schema=Out, prompt="p")
@@ -96,6 +98,32 @@ def test_strict_schema_is_closed_and_fully_required():
     assert s["additionalProperties"] is False and set(s["required"]) == set(s["properties"])
     item = s["properties"]["attributes"]["items"]
     assert item["additionalProperties"] is False and set(item["required"]) == set(item["properties"])
+
+
+@pytest.mark.parametrize("model", [ListingDraftAI, AnalyticsReportAI])
+def test_strict_schema_keeps_every_field(model):
+    """Regression: stripping the `title` KEYWORD once deleted the listing's `title` FIELD, so Groq
+    could never return a valid listing draft."""
+    s = strict_schema(model)
+    fields = set(model.model_fields)
+    assert set(s["properties"]) == fields and set(s["required"]) == fields
+    assert "title" not in s and all("title" not in p for p in s["properties"].values())  # metadata still stripped
+
+
+def test_strict_schema_keeps_the_listing_title_field():
+    s = strict_schema(ListingDraftAI)
+    assert s["properties"]["title"] == {"type": "string"} and "title" in s["required"]
+
+
+def test_strict_schema_keeps_fields_named_like_keywords():
+    class Tricky(BaseModel):
+        title: str
+        default: str = "x"
+        properties: list[str]
+
+    s = strict_schema(Tricky)
+    assert set(s["properties"]) == set(s["required"]) == {"title", "default", "properties"}
+    assert "default" not in s["properties"]["default"]  # the default VALUE (keyword) is still stripped
 
 
 def _groq(handler):
