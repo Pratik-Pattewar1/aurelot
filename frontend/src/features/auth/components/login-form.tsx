@@ -4,9 +4,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { AccountTypeTabs, destinationFor, roleMismatch, type AccountType } from "@/features/auth/account-type";
-import { AuthField, AuthNotice, AuthSubmit, AuthTextLink, authInput, PasswordInput } from "@/features/auth/components/auth-ui";
+import { AuthField, AuthNotice, AuthSubmit, AuthTextLink, authInput, MethodDivider, PasswordInput } from "@/features/auth/components/auth-ui";
 import { ResendVerification } from "@/features/auth/components/email-actions";
-import { GoogleButton, OrDivider, PreviouslyUsed, rememberMethod, useLastMethod } from "@/features/auth/components/google-button";
+import { GoogleButton, PreviouslyUsed, rememberMethod, useLastMethod } from "@/features/auth/components/google-button";
 import { OAUTH_ERRORS } from "@/features/auth/oauth";
 import { safeNextPath } from "@/features/auth/safe-next-path";
 import { ApiError } from "@/lib/api/client";
@@ -89,7 +89,7 @@ export function LoginForm() {
   const fieldError = error === BAD_CREDENTIALS;
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-7" noValidate={false}>
+    <form onSubmit={onSubmit} className="grid gap-4" noValidate={false}>
       <AccountTypeTabs value={tab} onChange={setTab} mode="signin" />
       {searchParams.get("reset") === "success" && !error && (
         <AuthNotice tone="success" title="Password updated.">
@@ -102,25 +102,31 @@ export function LoginForm() {
       {shownError && <AuthNotice tone="error">{shownError}</AuthNotice>}
       {unverified && <ResendVerification email={unverified} next={safeNextPath(searchParams.get("next"))} />}
 
-      <div className="grid gap-5">
-        <GoogleButton type={tab} mode="signin" next={searchParams.get("next")} lastMethod={lastMethod} />
-        <OrDivider label={<span className="flex items-center gap-1.5">or continue with email {lastMethod === "password" && <PreviouslyUsed />}</span>} />
-      </div>
-
+      {/* Email and password first; Google below the divider. */}
       <AuthField id="email" label="Email address" required error={fieldError ? "Check your details and try again." : null}>
         <input id="email" name="email" type="email" autoComplete="email" required placeholder="you@example.com"
                aria-invalid={fieldError || undefined} aria-describedby={fieldError ? "email-error" : undefined} className={authInput} />
       </AuthField>
 
-      <AuthField id="password" label="Password" required>
-        <PasswordInput id="password" name="password" autoComplete="current-password" invalid={fieldError} />
-      </AuthField>
-
-      <AuthTextLink href="/forgot-password">Forgot password?</AuthTextLink>
+      <div className="grid gap-2">
+        <AuthField id="password" label="Password" required>
+          <PasswordInput id="password" name="password" autoComplete="current-password" invalid={fieldError} />
+        </AuthField>
+        <div className="flex items-center justify-between gap-3">
+          <span>{lastMethod === "password" && <PreviouslyUsed />}</span>
+          <AuthTextLink href="/forgot-password">Forgot password?</AuthTextLink>
+        </div>
+      </div>
 
       <AuthSubmit pending={pending} pendingLabel="Signing in…">{tab === "admin" ? "Sign in as Admin" : "Sign in"}</AuthSubmit>
 
-      <AuthTextLink href={registerHref}>New to AURELOT? Create account</AuthTextLink>
+      <MethodDivider label="Or continue with" />
+
+      <GoogleButton type={tab} mode="signin" next={searchParams.get("next")} lastMethod={lastMethod} />
+
+      <p className="text-center text-[15px] text-carbon/80">
+        New to AURELOT? <AuthTextLink href={registerHref}>Create account</AuthTextLink>
+      </p>
     </form>
   );
 }

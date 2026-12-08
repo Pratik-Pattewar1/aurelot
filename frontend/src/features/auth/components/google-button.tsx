@@ -59,7 +59,7 @@ export function GoogleButton({ type, mode, next, lastMethod }: {
     <a
       href={`/auth/oauth/start?${params}`}
       data-testid="google-signin"
-      className="relative flex h-14 items-center justify-center gap-3 border border-carbon/35 bg-paper px-24 text-base font-medium transition-colors hover:bg-stone focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oxblood max-sm:justify-start max-sm:pl-4 max-sm:pr-28"
+      className="relative flex h-11 items-center justify-center gap-3 border border-carbon/35 bg-paper px-24 text-base font-medium transition-colors hover:bg-stone focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oxblood max-sm:justify-start max-sm:pl-4 max-sm:pr-28"
     >
       <GoogleMark />
       {mode === "signin" ? "Sign in with Google" : "Continue with Google"}

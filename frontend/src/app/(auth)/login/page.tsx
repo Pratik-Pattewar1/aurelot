@@ -8,8 +8,8 @@ export const metadata: Metadata = { title: "Sign in" };
 
 export default function LoginPage() {
   return (
-    <div className="grid gap-8">
-      <AuthHeading title="Sign in" description="Welcome back. Continue with your account." />
+    <div className="grid gap-5">
+      <AuthHeading title="Sign in" />
       {/* useSearchParams() in the form requires a Suspense boundary */}
       <Suspense>
         <LoginForm />

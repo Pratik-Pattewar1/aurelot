@@ -12,7 +12,7 @@ export type AccountType = "user" | "admin";
  * owner). On SIGN-IN it is cosmetic: the destination always comes from the role that
  * FastAPI reports for the account.
  */
-export function AccountTypeTabs({ value, onChange }: {
+export function AccountTypeTabs({ value, onChange, mode = "register" }: {
   value: AccountType; onChange: (v: AccountType) => void; mode?: "signin" | "register";
 }) {
   // Figma 04 "Auth / Role selector". The choice is a request: permissions are checked server-side.
@@ -20,10 +20,13 @@ export function AccountTypeTabs({ value, onChange }: {
     { v: "user" as const, label: "User", hint: "Browse & bid" },
     { v: "admin" as const, label: "Admin", hint: "Manage auctions" },
   ];
+  const signin = mode === "signin";
   return (
-    <div className="grid gap-3">
-      <p id="account-type-label" className="text-sm">Choose how you’ll use AURELOT</p>
-      <div role="radiogroup" aria-labelledby="account-type-label" className="grid grid-cols-2 gap-2">
+    <div className="grid gap-2">
+      {/* Sign-in keeps the group's accessible name but shows no caption. */}
+      {!signin && <p id="account-type-label" className="text-sm">Choose how you’ll use AURELOT</p>}
+      <div role="radiogroup" aria-labelledby={signin ? undefined : "account-type-label"} aria-label={signin ? "Account type" : undefined}
+           className="grid grid-cols-2 gap-2">
         {options.map(({ v, label, hint }) => (
           <button
             key={v}
@@ -32,20 +35,21 @@ export function AccountTypeTabs({ value, onChange }: {
             aria-checked={value === v}
             onClick={() => onChange(v)}
             className={cn(
-              "grid min-h-[76px] content-center gap-1 px-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oxblood",
+              "grid min-h-[56px] content-center gap-0.5 px-3.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-oxblood",
               value === v ? "bg-carbon text-white" : "border border-plinth bg-stone hover:bg-plinth",
             )}
           >
-            <span className="text-base font-medium">{label}{value === v && <span className="ml-2">✓ Selected</span>}</span>
-            <span className={cn("text-sm", value === v ? "text-white/80" : "text-muted-foreground")}>{hint}</span>
+            <span className="text-[15px] font-medium leading-tight">{label}{value === v && <span className="ml-2 text-[13px]">✓ Selected</span>}</span>
+            <span className={cn("text-[13px] leading-tight", value === v ? "text-white/80" : "text-muted-foreground")}>{hint}</span>
           </button>
         ))}
       </div>
-      <p className="text-sm text-carbon/80">
-        {value === "admin"
-          ? "Admin selection does not grant access. Your account permissions are checked."
-          : "You can browse public auctions without an account."}
-      </p>
+      {/* Sign-in shows no helper text under the cards (the role is still verified server-side). */}
+      {!signin && (value === "admin" ? (
+        <p className="text-[13px] text-carbon/80">Admin selection does not grant access. Your account permissions are checked.</p>
+      ) : (
+        <p className="text-sm text-carbon/80">You can browse public auctions without an account.</p>
+      ))}
     </div>
   );
 }
