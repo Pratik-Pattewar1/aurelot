@@ -9,6 +9,8 @@
 *.markdown
 *.docx
 /docs/
+# Exception: the root project README is published.
+!/README.md
 
 # ---- Python ----
 __pycache__/
