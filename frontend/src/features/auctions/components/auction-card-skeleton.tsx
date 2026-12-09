@@ -1,8 +1,8 @@
 import { cn } from "@/lib/utils";
 
-/** One shimmering bar or block (shared `.image-skeleton` shimmer; static under reduced motion). */
+/** One shimmering bar or block (auction-card `.card-shimmer`; static under reduced motion). */
 export function Shimmer({ className }: { className?: string }) {
-  return <div aria-hidden className={cn("image-skeleton rounded-sm", className)} />;
+  return <div aria-hidden className={cn("card-shimmer rounded-sm", className)} />;
 }
 
 /**

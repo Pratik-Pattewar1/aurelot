@@ -12,7 +12,7 @@ export interface CarouselImage {
   alt: string;
 }
 
-/** The one "no photo" state for auction images: no photo uploaded, or the photo failed to load. */
+/** The auction-CARD "no photo" state: no photo uploaded, or the photo failed to load. */
 export function PhotoUnavailable({ className }: { className?: string }) {
   return (
     <div className={cn("absolute inset-0 grid place-items-center bg-plinth/60 text-muted-foreground", className)} role="img" aria-label="Photo unavailable">
@@ -39,7 +39,11 @@ export function PhotoUnavailable({ className }: { className?: string }) {
  */
 export function ImageCarousel({
   images, sizes, className, imageClassName, priority = false, fallback, label = "Photos", onIndexChange, index: controlled, href,
+  variant = "default",
 }: {
+  /** "card": auction-card shimmer and "Photo unavailable" state. "default" (detail gallery, admin
+   *  image manager): the original skeleton, failure overlay and empty state. */
+  variant?: "default" | "card";
   /** When set, clicking the photo area opens this URL (cards): same destination as the card's title link. */
   href?: string;
   images: CarouselImage[];
@@ -137,7 +141,7 @@ export function ImageCarousel({
   };
 
   if (count === 0) {
-    return <div className={cn("relative overflow-hidden bg-muted", href && "cursor-pointer", className)} onClick={open}>{fallback ?? <PhotoUnavailable />}</div>;
+    return <div className={cn("relative overflow-hidden bg-muted", href && "cursor-pointer", className)} onClick={open}>{fallback ?? (variant === "card" ? <PhotoUnavailable /> : null)}</div>;
   }
 
   const mounted = new Set<number>([shown, target]);
@@ -173,7 +177,8 @@ export function ImageCarousel({
     >
       {/* Shimmer skeleton underneath: visible (and animating) only while the photo on screen is still loading. */}
       <div aria-hidden data-testid="photo-skeleton" data-active={showSkeleton || undefined} data-idle={showSkeleton ? undefined : ""}
-           className={cn("image-skeleton absolute inset-0 transition-opacity duration-300", showSkeleton ? "opacity-100" : "opacity-0")} />
+           className={cn(variant === "card" ? "card-shimmer" : "image-skeleton", "absolute inset-0 transition-opacity duration-300",
+                         showSkeleton ? "opacity-100" : "opacity-0")} />
 
       {[...mounted].map((i) => {
         const u = url(i);
@@ -201,7 +206,11 @@ export function ImageCarousel({
         );
       })}
 
-      {shownFailed && <PhotoUnavailable className="z-[2]" />}
+      {shownFailed && (variant === "card" ? <PhotoUnavailable className="z-[2]" /> : (
+        <div className="absolute inset-0 grid place-items-center text-muted-foreground" role="img" aria-label="Photo unavailable">
+          <span className="grid justify-items-center gap-1 text-xs"><ImageOff className="size-6" aria-hidden />Photo unavailable</span>
+        </div>
+      ))}
 
       {count > 1 && (
         <>

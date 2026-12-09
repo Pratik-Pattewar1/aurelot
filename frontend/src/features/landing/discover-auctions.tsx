@@ -207,6 +207,7 @@ function CatalogueCard({ auction, active }: { auction: AuctionPublic; active: bo
           label={auction.title}
           sizes="(min-width: 768px) 40vw, 100vw"
           className="absolute inset-0"
+          variant="card"
           imageClassName="transition-[transform,opacity] duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
         />
         <StatusBadge status={auction.status} className="pointer-events-none absolute left-3 top-3 z-10" />

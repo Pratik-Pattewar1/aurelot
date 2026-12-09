@@ -185,21 +185,29 @@
   @media (width >= 80rem) { padding-inline: 4rem; }
 }
 
-/*
- * Neutral shimmer skeleton: auction photos while they download, and auction-card placeholders
- * while results load. The base sits between stone and plinth so it stays visible on both the
- * white cards and the stone landing background; a soft highlight sweeps left to right.
- */
+/* Neutral photo skeleton with a soft shimmer (used while an auction photo is loading). */
 .image-skeleton {
+  background-color: var(--stone);
+  background-image: linear-gradient(100deg, transparent 20%, oklch(1 0 0 / 55%) 50%, transparent 80%);
+  background-size: 200% 100%;
+  animation: image-shimmer 1.4s ease-in-out infinite;
+}
+/*
+ * Auction-CARD shimmer (marketplace, search and landing cards, and their loading placeholders).
+ * The base sits between stone and plinth so it stays visible on both the white cards and the
+ * stone landing background; a soft highlight sweeps left to right. Other photo surfaces (detail
+ * gallery, admin image manager) keep .image-skeleton above.
+ */
+.card-shimmer {
   background-color: color-mix(in oklab, var(--plinth) 60%, var(--stone));
   background-image: linear-gradient(100deg, transparent 20%, oklch(1 0 0 / 50%) 50%, transparent 80%);
   background-size: 200% 100%;
   background-repeat: no-repeat;
   animation: image-shimmer 1.5s ease-in-out infinite;
 }
-/* A photo skeleton that is fading out (photo ready or failed) stops animating. */
-.image-skeleton[data-idle] { animation-play-state: paused; }
-.dark .image-skeleton {
+/* A card photo skeleton that is fading out (photo ready or failed) stops animating. */
+.card-shimmer[data-idle] { animation-play-state: paused; }
+.dark .image-skeleton, .dark .card-shimmer {
   background-color: oklch(0.28 0.01 260);
   background-image: linear-gradient(100deg, transparent 20%, oklch(1 0 0 / 8%) 50%, transparent 80%);
 }
@@ -208,7 +216,7 @@
   to { background-position: -50% 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .image-skeleton { animation: none; }
+  .image-skeleton, .card-shimmer { animation: none; }
 }
 
 /* Bid success celebration: golden badge, white tick drawn on, light confetti, two party poppers. */

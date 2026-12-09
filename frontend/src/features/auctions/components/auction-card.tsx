@@ -30,6 +30,7 @@ export function AuctionCard({ auction, priority = false }: { auction: AuctionPub
           href={href}
           sizes="(min-width: 1280px) 300px, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
           className="absolute inset-0"
+          variant="card"
           imageClassName="transition-[transform,opacity] duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
         />
         <StatusBadge status={auction.status} className="pointer-events-none absolute left-3 top-3 z-10" />
