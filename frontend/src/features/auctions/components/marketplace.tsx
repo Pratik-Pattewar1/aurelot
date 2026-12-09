@@ -7,13 +7,13 @@ import { useEffect, useRef } from "react";
 import { PageIntro } from "@/components/layout/page-intro";
 import { Pagination } from "@/components/pagination";
 import { EmptyState, ErrorState } from "@/components/query-state";
-import { Skeleton } from "@/components/ui/skeleton";
 import type { AuctionStatus } from "@/lib/api/types";
 import { CATEGORIES, isCategory } from "@/lib/categories";
 import { cn } from "@/lib/utils";
 
 import { MARKETPLACE_PAGE_SIZE, useAuctions, useCategories } from "../hooks/use-auctions";
 import { AuctionCard } from "./auction-card";
+import { AuctionGridSkeleton } from "./auction-card-skeleton";
 import { GRID, SmartSearchBar, SmartSearchResults } from "./smart-search";
 
 const FILTERS: { label: string; value?: AuctionStatus }[] = [
@@ -135,17 +135,7 @@ export function Marketplace({ intro }: { intro: Intro }) {
               </div>
             )}
             {isPending ? (
-              <div className={GRID} aria-busy="true" aria-label="Loading auctions">
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <div key={i} className="overflow-hidden rounded-sm border border-plinth">
-                    <Skeleton className="aspect-[16/10] rounded-none" />
-                    <div className="grid gap-3 p-4">
-                      <Skeleton className="h-5 w-3/4" />
-                      <Skeleton className="h-8 w-1/2" />
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <AuctionGridSkeleton grid={GRID} />
             ) : error ? (
               <ErrorState error={error} onRetry={() => refetch()} />
             ) : data.items.length === 0 ? (

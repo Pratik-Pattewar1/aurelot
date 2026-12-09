@@ -1,12 +1,12 @@
 "use client";
 
-import { ArrowRight, ArrowUpRight, ImageOff, Search } from "lucide-react";
-import Image from "next/image";
+import { ArrowRight, ArrowUpRight, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { Skeleton } from "@/components/ui/skeleton";
+import { ImageCarousel } from "@/components/image-carousel";
+import { Shimmer } from "@/features/auctions/components/auction-card-skeleton";
 import { useCardTiming } from "@/features/auctions/components/card-timing";
 import { StatusBadge } from "@/features/auctions/components/status-badge";
 import { useAuctions } from "@/features/auctions/hooks/use-auctions";
@@ -26,6 +26,26 @@ const CHIPS = [
   { label: "Furniture", href: "/marketplace?category=Furniture" },
 ];
 const EXAMPLE = "Vintage cameras under ₹10,000 ending this week";
+
+/*
+ * "Closing soon & upcoming" strip geometry (md and up). u is one fifth of the row's free width
+ * (row width minus three 24px gaps). At rest all four cards are equal (1.25u wide each) with the
+ * same photo height (1.293u). The card under the pointer grows to 2u wide with a 1.6u-tall photo
+ * while the others narrow to 1u. Heights come from the row's width (container units), so width
+ * (flex-grow) and height animate together; the row always reserves the expanded height, so the
+ * page below never moves. Below md the four equal cards stack (2 per row on small tablets).
+ */
+const STRIP_VARS = { "--u": "calc((100cqw - 72px) / 5)" } as React.CSSProperties;
+const STRIP = "grid gap-x-6 gap-y-10 sm:grid-cols-2 md:flex md:min-h-[calc(var(--u)*1.6_+_136px)] md:items-end md:gap-6";
+const EASE = "duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none";
+const WIDE = "(min-width: 48rem)"; // md: where the expanding strip is shown
+const HOVER_INTENT_MS = 90;      // a pointer merely passing over a card does not expand it
+const slotClass = (active: boolean) =>
+  cn("min-w-0 transition-[flex-grow] md:basis-0", EASE, active ? "md:grow-2" : "md:grow");
+const photoClass = (active: boolean) =>
+  cn("relative aspect-[4/3] overflow-hidden rounded-sm transition-[height] md:aspect-auto", EASE,
+     active ? "md:h-[calc(var(--u)*1.6)]" : "md:h-[calc(var(--u)*1.293)]");
+const TEXT_BOX = "grid content-start gap-2 md:min-h-[120px]";
 
 export function DiscoverAuctions() {
   const router = useRouter();
@@ -61,10 +81,7 @@ export function DiscoverAuctions() {
       <p className="text-[17px]">Closing soon &amp; upcoming</p>
 
       {isPending ? (
-        <div className="grid gap-6 md:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))] md:items-end">
-          <Skeleton className="aspect-square rounded-sm" />
-          {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="hidden aspect-[232/412] rounded-sm md:block" />)}
-        </div>
+        <StripSkeleton />
       ) : error || picks.length === 0 ? (
         <div className="grid justify-items-start gap-3 rounded-sm border border-plinth bg-paper p-8">
           <p className="text-lg font-medium">No live or upcoming auctions right now.</p>
@@ -74,32 +91,129 @@ export function DiscoverAuctions() {
           </Link>
         </div>
       ) : (
-        <ul className="grid gap-x-6 gap-y-10 sm:grid-cols-2 md:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))] md:items-end">
-          {picks.map((a, i) => <li key={a.id} className={cn(i === 0 && "sm:col-span-2 md:col-span-1")}><CatalogueCard auction={a} featured={i === 0} /></li>)}
-        </ul>
+        <FeaturedStrip picks={picks} />
       )}
     </div>
   );
 }
 
+/**
+ * The four "Closing soon & upcoming" cards. At rest all four are small and equal. One card at a
+ * time is expanded:
+ * - mouse: hovering a card expands it (after a short intent delay, so a pointer merely passing
+ *   over a card does not expand it); moving to another card transfers the expansion; leaving
+ *   the row returns all four to their small size;
+ * - keyboard: focusing a card's link expands it; tabbing out of the row resets it;
+ * - touch/pen (no hover) on the wide layout: the first tap expands a card, a second tap opens it,
+ *   a tap elsewhere resets the row.
+ * An expanding card only ever grows over the area it already covers, so the pointer cannot fall
+ * onto a neighbour mid-transition (no flicker). Honours reduced motion.
+ */
+function FeaturedStrip({ picks }: { picks: AuctionPublic[] }) {
+  const [active, setActive] = useState<number | null>(null);
+  const row = useRef<HTMLUListElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const pointer = useRef("mouse");
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  // Touch: a tap outside the row returns the cards to their small size.
+  useEffect(() => {
+    if (active === null) return;
+    const reset = (e: PointerEvent) => { if (!row.current?.contains(e.target as Node)) setActive(null); };
+    document.addEventListener("pointerdown", reset);
+    return () => document.removeEventListener("pointerdown", reset);
+  }, [active]);
+
+  function activate(i: number | null) {
+    window.clearTimeout(timer.current);
+    setActive(i);
+  }
+
+  return (
+    <div className="@container">
+      <ul
+        ref={row}
+        className={STRIP}
+        style={STRIP_VARS}
+        data-testid="featured-strip"
+        // Touch pointers also "leave" when the finger lifts, so only the mouse resets on leave.
+        onPointerLeave={(e) => { if (e.pointerType === "mouse") activate(null); }}
+        onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) activate(null); }}
+      >
+        {picks.map((a, i) => (
+          <li
+            key={a.id}
+            data-active={i === active || undefined}
+            className={slotClass(i === active)}
+            onPointerEnter={(e) => {
+              pointer.current = e.pointerType;
+              window.clearTimeout(timer.current);
+              if (e.pointerType === "mouse" && i !== active) timer.current = window.setTimeout(() => setActive(i), HOVER_INTENT_MS);
+            }}
+            onPointerLeave={() => window.clearTimeout(timer.current)}
+            onPointerDown={(e) => { pointer.current = e.pointerType; }}
+            // Only KEYBOARD focus (:focus-visible) expands here. A tap also focuses the link, but
+            // that is handled by the click below, so the first tap can expand instead of opening.
+            onFocus={(e) => { if ((e.target as HTMLElement).matches(":focus-visible")) activate(i); }}
+            onClickCapture={(e) => {
+              if (i !== active && pointer.current !== "mouse" && window.matchMedia(WIDE).matches) {
+                e.preventDefault(); // first tap expands; the next tap opens the auction
+                activate(i);
+              }
+            }}
+          >
+            <CatalogueCard auction={a} active={i === active} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Data-loading placeholder with the strip's exact geometry (four equal small cards). */
+function StripSkeleton() {
+  return (
+    <div className="@container" role="status" aria-busy="true" aria-label="Loading auctions">
+      <ul className={STRIP} style={STRIP_VARS} aria-hidden>
+        {Array.from({ length: 4 }).map((_, i) => (
+          <li key={i} data-testid="auction-card-skeleton" className={cn(slotClass(false), i >= 2 && "hidden sm:block")}>
+            <div className="grid gap-4">
+              <Shimmer className={photoClass(false)} />
+              <div className={TEXT_BOX}>
+                <Shimmer className="h-6 w-4/5" />
+                <Shimmer className="mt-1 h-3 w-2/5" />
+                <Shimmer className="h-3 w-1/3" />
+              </div>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <span className="sr-only">Loading auctions…</span>
+    </div>
+  );
+}
+
 /** Figma "Curated catalogue" card: photo, title, starting price and timing. */
-function CatalogueCard({ auction, featured }: { auction: AuctionPublic; featured: boolean }) {
+function CatalogueCard({ auction, active }: { auction: AuctionPublic; active: boolean }) {
   const timing = useCardTiming(auction.status, auction.start_time, auction.end_time);
   const photo = auction.primary_image_url ?? auction.image_urls?.[0] ?? null;
   return (
     <article className="group relative grid gap-4">
-      <div className={cn("relative overflow-hidden rounded-sm bg-stone", featured ? "aspect-[4/3] md:aspect-square" : "aspect-[4/3] md:aspect-[232/300]")}>
-        {photo ? (
-          <Image src={photo} alt={auction.title} fill priority={featured}
-                 sizes={featured ? "(min-width: 768px) 40vw, 100vw" : "(min-width: 768px) 20vw, 50vw"}
-                 className="object-cover transition-transform duration-500 group-hover:scale-[1.03] motion-reduce:transition-none" />
-        ) : (
-          <span className="grid size-full place-items-center text-muted-foreground"><ImageOff className="size-6" aria-label="Photo unavailable" /></span>
-        )}
-        <StatusBadge status={auction.status} className="absolute left-3 top-3" />
+      <div className={photoClass(active)}>
+        {/* Shimmer while the photo downloads, fade-in when ready, "Photo unavailable" if it fails.
+            One size for every state, so expanding a card never downloads the photo again. */}
+        <ImageCarousel
+          images={photo ? [{ url: photo, alt: auction.title }] : []}
+          label={auction.title}
+          sizes="(min-width: 768px) 40vw, 100vw"
+          className="absolute inset-0"
+          imageClassName="transition-[transform,opacity] duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
+        />
+        <StatusBadge status={auction.status} className="pointer-events-none absolute left-3 top-3 z-10" />
       </div>
-      <div className="grid gap-2">
-        <h3 className={cn("font-medium leading-snug", featured ? "text-2xl" : "text-xl")}>
+      <div className={TEXT_BOX}>
+        <h3 className={cn("line-clamp-2 font-medium leading-snug transition-[font-size]", EASE,
+                          "text-xl", active && "md:text-2xl")}>
           <Link href={`/auctions/${auction.id}`} className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none">
             {auction.title}
           </Link>

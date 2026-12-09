@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, ImageOff } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 
 import { ImageCarousel } from "@/components/image-carousel";
@@ -31,14 +31,6 @@ export function AuctionCard({ auction, priority = false }: { auction: AuctionPub
           sizes="(min-width: 1280px) 300px, (min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
           className="absolute inset-0"
           imageClassName="transition-[transform,opacity] duration-500 group-hover:scale-[1.03] motion-reduce:transition-none"
-          fallback={
-            <div className="grid size-full place-items-center text-muted-foreground" role="img" aria-label="Photo unavailable">
-              <span className="grid justify-items-center gap-1 text-xs">
-                <ImageOff className="size-6" aria-hidden />
-                Photo unavailable
-              </span>
-            </div>
-          }
         />
         <StatusBadge status={auction.status} className="pointer-events-none absolute left-3 top-3 z-10" />
       </div>

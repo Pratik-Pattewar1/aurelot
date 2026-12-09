@@ -12,6 +12,17 @@ export interface CarouselImage {
   alt: string;
 }
 
+/** The one "no photo" state for auction images: no photo uploaded, or the photo failed to load. */
+export function PhotoUnavailable({ className }: { className?: string }) {
+  return (
+    <div className={cn("absolute inset-0 grid place-items-center bg-plinth/60 text-muted-foreground", className)} role="img" aria-label="Photo unavailable">
+      <span className="grid justify-items-center gap-1.5 text-xs">
+        <ImageOff className="size-6" aria-hidden />
+        Photo unavailable
+      </span>
+    </div>
+  );
+}
 
 /**
  * Image carousel with skeleton loading and flicker-free transitions.
@@ -22,6 +33,8 @@ export interface CarouselImage {
  *   are mounted, so neighbours preload (through the same optimised, browser-cached URLs)
  *   without downloading the whole gallery. Rapid clicks simply retarget the pending photo.
  * - A photo that fails shows a neutral "Photo unavailable" state (no endless animation).
+ * - `priority` (above-the-fold cards): the first photo loads eagerly at high fetch priority;
+ *   every other photo is lazy-loaded.
  * - One photo: no arrows or dots. Controls stop propagation, so they never open the auction.
  */
 export function ImageCarousel({
@@ -86,6 +99,10 @@ export function ImageCarousel({
   }, [leaving]);
 
   function onLoaded(i: number, img: HTMLImageElement) {
+    // next/image replays a load that finished before hydration; a photo that had already FAILED
+    // also reports "complete" (0 px wide). It re-requests that photo, whose error handler then
+    // marks it failed, so never count a 0 px image as loaded (it would show a broken icon).
+    if (img.naturalWidth === 0) return;
     const u = url(i);
     const done = () => {
       setLoaded((prev) => (prev.has(u) ? prev : new Set(prev).add(u)));
@@ -120,7 +137,7 @@ export function ImageCarousel({
   };
 
   if (count === 0) {
-    return <div className={cn("relative overflow-hidden bg-muted", href && "cursor-pointer", className)} onClick={open}>{fallback}</div>;
+    return <div className={cn("relative overflow-hidden bg-muted", href && "cursor-pointer", className)} onClick={open}>{fallback ?? <PhotoUnavailable />}</div>;
   }
 
   const mounted = new Set<number>([shown, target]);
@@ -154,8 +171,9 @@ export function ImageCarousel({
         if (Math.abs(dx) > 40) go(target + (dx < 0 ? 1 : -1));
       } : undefined}
     >
-      {/* Neutral skeleton underneath: visible only while the photo on screen is still loading. */}
-      <div aria-hidden className={cn("image-skeleton absolute inset-0 transition-opacity duration-300", showSkeleton ? "opacity-100" : "opacity-0")} />
+      {/* Shimmer skeleton underneath: visible (and animating) only while the photo on screen is still loading. */}
+      <div aria-hidden data-testid="photo-skeleton" data-active={showSkeleton || undefined} data-idle={showSkeleton ? undefined : ""}
+           className={cn("image-skeleton absolute inset-0 transition-opacity duration-300", showSkeleton ? "opacity-100" : "opacity-0")} />
 
       {[...mounted].map((i) => {
         const u = url(i);
@@ -169,8 +187,10 @@ export function ImageCarousel({
             aria-hidden={i !== shown}
             fill
             sizes={sizes}
-            priority={priority && i === 0}
-            loading={priority && i === 0 ? undefined : "lazy"}
+            // Card data arrives after hydration, so a <head> preload cannot help: the first photo of an
+            // above-the-fold card loads eagerly at high priority instead (Next 16 guidance).
+            loading={priority && i === 0 ? "eager" : "lazy"}
+            fetchPriority={priority && i === 0 ? "high" : undefined}
             onLoad={(e) => onLoaded(i, e.currentTarget)}
             onError={() => onFailed(i)}
             // True crossfade: the outgoing photo stays fully opaque underneath while the new one fades in on top.
@@ -181,11 +201,7 @@ export function ImageCarousel({
         );
       })}
 
-      {shownFailed && (
-        <div className="absolute inset-0 grid place-items-center text-muted-foreground" role="img" aria-label="Photo unavailable">
-          <span className="grid justify-items-center gap-1 text-xs"><ImageOff className="size-6" aria-hidden />Photo unavailable</span>
-        </div>
-      )}
+      {shownFailed && <PhotoUnavailable className="z-[2]" />}
 
       {count > 1 && (
         <>

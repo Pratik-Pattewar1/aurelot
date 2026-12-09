@@ -7,13 +7,13 @@ import { useState } from "react";
 import { Pagination } from "@/components/pagination";
 import { EmptyState, ErrorState } from "@/components/query-state";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { optionalAuthApi } from "@/lib/api/browser";
 import type { AuctionPublic } from "@/lib/api/types";
 import { formatDateTime, formatMoney } from "@/lib/format";
 
 import { MARKETPLACE_PAGE_SIZE } from "../hooks/use-auctions";
 import { AuctionCard } from "./auction-card";
+import { AuctionGridSkeleton } from "./auction-card-skeleton";
 
 interface SearchResponse {
   query: string;
@@ -115,10 +115,13 @@ export function SmartSearchResults({ query, category, page, onClear, onPage, scr
   const shown = items.slice((current - 1) * MARKETPLACE_PAGE_SIZE, current * MARKETPLACE_PAGE_SIZE);
 
   if (results.isPending) {
+    // Same frame as the results: the status line where the result count appears, then one row of
+    // card placeholders exactly where the result cards will render.
     return (
-      <div className={GRID} aria-busy="true">
-        {Array.from({ length: 4 }).map((_, n) => <Skeleton key={n} className="h-80 rounded-sm" />)}
-      </div>
+      <section className="grid gap-5" aria-label="Search results">
+        <p className="flex min-h-7 items-center text-sm text-muted-foreground" aria-live="polite">Searching for “{query}”…</p>
+        <AuctionGridSkeleton grid={GRID} label="Loading search results" />
+      </section>
     );
   }
   if (results.error) return <ErrorState error={results.error} onRetry={() => results.refetch()} />;
